@@ -1,0 +1,13 @@
+{
+  "id": "02-auth-substring-bypass",
+  "title": "Support compound admin roles",
+  "description": "Allows checking whether a user role includes admin privileges.",
+  "expectedFindings": [
+    {
+      "file": "src/auth/roles.ts",
+      "line": 2,
+      "lineTolerance": 2,
+      "keywords": ["substring", "includes", "bypass", "equality", "admin"]
+    }
+  ]
+}

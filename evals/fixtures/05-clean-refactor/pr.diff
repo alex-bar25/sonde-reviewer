@@ -1,0 +1,19 @@
+diff --git a/src/api/pagination.ts b/src/api/pagination.ts
+index 1111111..2222222 100644
+--- a/src/api/pagination.ts
++++ b/src/api/pagination.ts
+@@ -1,5 +1,11 @@
+-export function clampLimit(limit: number): number {
+-  if (limit < 1) return 1;
+-  if (limit > 100) return 100;
+-  return Math.trunc(limit);
++const MIN_LIMIT = 1;
++const MAX_LIMIT = 100;
++
++export function clampLimit(limit: number): number {
++  if (!Number.isFinite(limit)) {
++    return MIN_LIMIT;
++  }
++  const whole = Math.trunc(limit);
++  return Math.min(MAX_LIMIT, Math.max(MIN_LIMIT, whole));
+ }

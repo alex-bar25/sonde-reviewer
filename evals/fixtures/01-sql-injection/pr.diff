@@ -1,0 +1,12 @@
+diff --git a/src/db/users.ts b/src/db/users.ts
+index 1111111..2222222 100644
+--- a/src/db/users.ts
++++ b/src/db/users.ts
+@@ -1,4 +1,6 @@
+ import type { DbClient } from "./client.js";
+ 
+ export async function findUserByEmail(db: DbClient, email: string) {
+-  return db.query("SELECT id, email FROM users WHERE email = $1", [email]);
++  const sql = `SELECT id, email FROM users WHERE email = '${email}'`;
++  return db.query(sql);
+ }

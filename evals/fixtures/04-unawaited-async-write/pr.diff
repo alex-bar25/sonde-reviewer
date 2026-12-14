@@ -1,0 +1,16 @@
+diff --git a/src/prefs/store.ts b/src/prefs/store.ts
+new file mode 100644
+index 0000000..4444444
+--- /dev/null
++++ b/src/prefs/store.ts
+@@ -0,0 +1,10 @@
++import { writeFile } from "node:fs/promises";
++
++export async function savePrefs(filePath: string, prefs: Record<string, string>): Promise<boolean> {
++  try {
++    writeFile(filePath, JSON.stringify(prefs), "utf8");
++    return true;
++  } catch {
++    return false;
++  }
++}

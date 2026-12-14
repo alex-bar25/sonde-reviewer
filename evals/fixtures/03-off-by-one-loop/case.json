@@ -1,0 +1,13 @@
+{
+  "id": "03-off-by-one-loop",
+  "title": "Sum invoice line items",
+  "description": "Calculates the total amount across invoice line items.",
+  "expectedFindings": [
+    {
+      "file": "src/billing/total.ts",
+      "line": 3,
+      "lineTolerance": 2,
+      "keywords": ["off-by-one", "bounds", "length", "undefined", "<="]
+    }
+  ]
+}
