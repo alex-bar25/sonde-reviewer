@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectDiffRightLines, isAddedDiffLine, isInDiffHunk } from "./diff.js";
+import { collectDiffRightLines } from "./diff.js";
 import type { DiffFile } from "./types.js";
 
 const SAMPLE_FILES: readonly DiffFile[] = [
@@ -37,24 +37,14 @@ const SAMPLE_FILES: readonly DiffFile[] = [
   },
 ];
 
-describe("diff line helpers", () => {
-  it("collects RIGHT-side lines and ignores deleted files", () => {
+describe("collectDiffRightLines", () => {
+  it("collects all RIGHT-side lines or added-only lines and ignores deleted files", () => {
     const allLines = collectDiffRightLines(SAMPLE_FILES);
     expect([...(allLines.get("src/app.ts") ?? [])]).toEqual([1, 2]);
     expect(allLines.has("src/deleted.ts")).toBe(false);
 
     const addedLines = collectDiffRightLines(SAMPLE_FILES, { addedOnly: true });
     expect([...(addedLines.get("src/app.ts") ?? [])]).toEqual([2]);
-  });
-
-  it("checks whether a file and line are in a diff hunk or specifically added", () => {
-    expect(isInDiffHunk(SAMPLE_FILES, "src/app.ts", 1)).toBe(true);
-    expect(isInDiffHunk(SAMPLE_FILES, "src/app.ts", 2)).toBe(true);
-    expect(isInDiffHunk(SAMPLE_FILES, "src/app.ts", 99)).toBe(false);
-    expect(isInDiffHunk(SAMPLE_FILES, "src/deleted.ts", 1)).toBe(false);
-
-    expect(isAddedDiffLine(SAMPLE_FILES, "src/app.ts", 2)).toBe(true);
-    expect(isAddedDiffLine(SAMPLE_FILES, "src/app.ts", 1)).toBe(false);
-    expect(isAddedDiffLine(SAMPLE_FILES, "src/missing.ts", 2)).toBe(false);
+    expect(addedLines.has("src/deleted.ts")).toBe(false);
   });
 });

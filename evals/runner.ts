@@ -52,27 +52,21 @@ export interface RunEvalSuiteInput extends Omit<ReviewPipelineInput, "review"> {
 }
 
 export async function runEvalSuite(input: RunEvalSuiteInput): Promise<EvalReport> {
+  const { fixtures, ...pipelineOptions } = input;
   const cases: EvalCaseResult[] = [];
   let inputTokens = 0;
   let outputTokens = 0;
 
-  for (const fixture of input.fixtures) {
-    input.signal?.throwIfAborted();
+  for (const fixture of fixtures) {
+    pipelineOptions.signal?.throwIfAborted();
 
     const result = await reviewPullRequest({
-      provider: input.provider,
-      ...(input.judgeProvider !== undefined ? { judgeProvider: input.judgeProvider } : {}),
-      ...(input.scorer !== undefined ? { scorer: input.scorer } : {}),
+      ...pipelineOptions,
       review: {
         title: fixture.title,
         description: fixture.description,
         files: fixture.files,
       },
-      reviewerPrompt: input.reviewerPrompt,
-      judgePrompt: input.judgePrompt,
-      ...(input.minConfidence !== undefined ? { minConfidence: input.minConfidence } : {}),
-      ...(input.maxComments !== undefined ? { maxComments: input.maxComments } : {}),
-      ...(input.signal !== undefined ? { signal: input.signal } : {}),
     });
 
     const anchored = anchorFindings(fixture.files, result.findings);

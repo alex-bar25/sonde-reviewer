@@ -32,11 +32,3 @@ export function collectDiffRightLines(
 
   return linesByFile;
 }
-
-export function isInDiffHunk(files: readonly DiffFile[], filePath: string, line: number): boolean {
-  return collectDiffRightLines(files).get(filePath)?.has(line) ?? false;
-}
-
-export function isAddedDiffLine(files: readonly DiffFile[], filePath: string, line: number): boolean {
-  return collectDiffRightLines(files, { addedOnly: true }).get(filePath)?.has(line) ?? false;
-}

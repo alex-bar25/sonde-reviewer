@@ -1,8 +1,8 @@
 import { z } from "zod";
-import { isAddedDiffLine } from "../../core/diff.js";
+import { collectDiffRightLines } from "../../core/diff.js";
 import type { Finding, ScoredFinding } from "../../core/types.js";
 import type { LlmProvider } from "../../llm/provider.js";
-import { buildReviewUserPrompt } from "../prompt.js";
+import { buildReviewUserPrompt, wrapPromptTag } from "../prompt.js";
 import { computeConfidence } from "./confidence.js";
 import type { ScoreFindingsInput, ScoreFindingsOutput, Scorer } from "./scorer.js";
 
@@ -21,8 +21,7 @@ function formatCandidateFindings(findings: readonly Finding[]): string {
     (finding, index) =>
       `[${String(index)}] ${finding.file}:L${String(finding.line)} (${finding.severity}) ${finding.title}\n${finding.body}`,
   );
-  const safePayload = entries.join("\n\n").replaceAll("</candidate_findings>", "&lt;/candidate_findings>");
-  return `<candidate_findings>\n${safePayload}\n</candidate_findings>`;
+  return wrapPromptTag("candidate_findings", entries.join("\n\n"));
 }
 
 export interface JudgeScorerOptions {
@@ -58,13 +57,14 @@ export function createJudgeScorer(options: JudgeScorerOptions): Scorer {
         }
       }
 
+      const addedLinesByFile = collectDiffRightLines(input.review.files, { addedOnly: true });
       const scored: ScoredFinding[] = input.findings.map((finding, index) => {
         const verdict = verdictsByIndex.get(index);
         const rawScore = verdict?.score ?? 0;
         const judgeReason = verdict?.reason ?? "Not corroborated by judge";
         const extraSignals = input.signals?.[index] ?? {};
         const anchoredToChangedLine =
-          extraSignals.anchoredToChangedLine ?? isAddedDiffLine(input.review.files, finding.file, finding.line);
+          extraSignals.anchoredToChangedLine ?? addedLinesByFile.get(finding.file)?.has(finding.line) ?? false;
 
         return {
           ...finding,

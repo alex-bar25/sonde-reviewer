@@ -1,4 +1,4 @@
-import { isInDiffHunk } from "../core/diff.js";
+import { collectDiffRightLines } from "../core/diff.js";
 import type { ReviewInput, ScoredFinding, TokenUsage } from "../core/types.js";
 import type { LlmProvider } from "../llm/provider.js";
 import { runReviewAgent } from "./agent.js";
@@ -35,8 +35,9 @@ export async function reviewPullRequest(input: ReviewPipelineInput): Promise<Rev
     ...(input.signal !== undefined ? { signal: input.signal } : {}),
   });
 
-  const inDiffFindings = agentResult.findings.filter((finding) =>
-    isInDiffHunk(input.review.files, finding.file, finding.line),
+  const validLinesByFile = collectDiffRightLines(input.review.files);
+  const inDiffFindings = agentResult.findings.filter(
+    (finding) => validLinesByFile.get(finding.file)?.has(finding.line) ?? false,
   );
 
   if (inDiffFindings.length === 0) {
