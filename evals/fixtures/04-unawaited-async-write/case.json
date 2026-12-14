@@ -1,0 +1,13 @@
+{
+  "id": "04-unawaited-async-write",
+  "title": "Save user preferences to disk",
+  "description": "Persists user preferences as JSON and reports whether the save succeeded.",
+  "expectedFindings": [
+    {
+      "file": "src/prefs/store.ts",
+      "line": 5,
+      "lineTolerance": 2,
+      "keywords": ["await", "promise", "unhandled", "catch", "async"]
+    }
+  ]
+}

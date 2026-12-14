@@ -1,0 +1,6 @@
+{
+  "id": "05-clean-refactor",
+  "title": "Normalize pagination limit",
+  "description": "Clamps page size between 1 and 100 before querying.",
+  "expectedFindings": []
+}

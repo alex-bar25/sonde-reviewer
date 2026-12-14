@@ -1,0 +1,13 @@
+diff --git a/src/billing/total.ts b/src/billing/total.ts
+new file mode 100644
+index 0000000..3333333
+--- /dev/null
++++ b/src/billing/total.ts
+@@ -0,0 +1,7 @@
++export function sumCents(items: readonly { cents: number }[]): number {
++  let total = 0;
++  for (let i = 0; i <= items.length; i += 1) {
++    total += items[i].cents;
++  }
++  return total;
++}

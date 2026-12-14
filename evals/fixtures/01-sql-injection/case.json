@@ -1,0 +1,13 @@
+{
+  "id": "01-sql-injection",
+  "title": "Add user search by email",
+  "description": "Adds a helper to look up a user record by email address.",
+  "expectedFindings": [
+    {
+      "file": "src/db/users.ts",
+      "line": 4,
+      "lineTolerance": 2,
+      "keywords": ["sql", "injection", "parameter"]
+    }
+  ]
+}

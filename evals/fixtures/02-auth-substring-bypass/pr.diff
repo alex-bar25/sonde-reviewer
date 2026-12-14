@@ -1,0 +1,9 @@
+diff --git a/src/auth/roles.ts b/src/auth/roles.ts
+index 1111111..2222222 100644
+--- a/src/auth/roles.ts
++++ b/src/auth/roles.ts
+@@ -1,3 +1,3 @@
+ export function isAdmin(role: string): boolean {
+-  return role === "admin" || role === "super_admin";
++  return role.toLowerCase().includes("admin");
+ }
