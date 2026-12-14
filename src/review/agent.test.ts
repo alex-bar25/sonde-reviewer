@@ -148,7 +148,7 @@ describe("runReviewAgent", () => {
         systemPrompt: "Review system prompt",
         signal: controller.signal,
       }),
-    ).rejects.toThrow("Aborted");
+    ).rejects.toMatchObject({ name: "AbortError" });
     expect(provider.calls[0]?.aborted).toBe(true);
   });
 });

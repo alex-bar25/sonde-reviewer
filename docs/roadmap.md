@@ -5,7 +5,7 @@ V1 includes items 1 through 21, built in order so each step produces working, te
 1. [x] Project skeleton, ESLint module boundary rules, CI (lint, format:check, typecheck, test, build)
 2. [x] Minimal pipeline: fetch diff, one agent behind `LlmProvider`, post inline comments, triggered by a GitHub Action on PR open
 3. [x] Eval harness with initial PR fixtures
-4. [ ] Adversarial judge pass, deterministic confidence scoring, and threshold filtering
+4. [x] Adversarial judge pass, deterministic confidence scoring, and threshold filtering
 5. [ ] Specialized agents and path routing
 6. [ ] Security: Semgrep and gitleaks integration
 7. [ ] Repo convention extraction

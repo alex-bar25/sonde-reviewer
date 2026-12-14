@@ -27,6 +27,11 @@ function formatDiffFile(file: DiffFile): string {
   return [header, ...hunks].join("\n");
 }
 
+export function wrapPromptTag(tag: string, content: string): string {
+  const escaped = content.replaceAll(`</${tag}>`, `&lt;/${tag}>`);
+  return `<${tag}>\n${escaped}\n</${tag}>`;
+}
+
 export function buildReviewUserPrompt(review: ReviewInput): string {
   const sections = [
     `Title: ${review.title}`,
@@ -34,8 +39,7 @@ export function buildReviewUserPrompt(review: ReviewInput): string {
     ...review.files.filter((file) => file.hunks.length > 0 && file.status !== "deleted").map(formatDiffFile),
   ];
 
-  const payload = sections.join("\n\n").replaceAll("</untrusted_pr_data>", "&lt;/untrusted_pr_data>");
-  return `<untrusted_pr_data>\n${payload}\n</untrusted_pr_data>`;
+  return wrapPromptTag("untrusted_pr_data", sections.join("\n\n"));
 }
 
 export function loadPrompt(name: string, promptsDir?: string): Promise<string> {

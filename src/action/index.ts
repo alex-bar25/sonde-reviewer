@@ -7,7 +7,7 @@ import { ConfigError } from "../core/errors.js";
 import { anchorFindings } from "../github/anchor.js";
 import { createGitHubClient } from "../github/client.js";
 import { createAiSdkProvider } from "../llm/ai-sdk-adapter.js";
-import { runReviewAgent } from "../review/agent.js";
+import { DEFAULT_MAX_COMMENTS, DEFAULT_MIN_CONFIDENCE, reviewPullRequest } from "../review/pipeline.js";
 import { loadPrompt } from "../review/prompt.js";
 
 const pullRequestPayloadSchema = z.object({
@@ -16,15 +16,30 @@ const pullRequestPayloadSchema = z.object({
   }),
 });
 
+const thresholdInputsSchema = z.object({
+  minConfidence: z.coerce.number().int().min(0).max(100),
+  maxComments: z.coerce.number().int().min(0).max(100),
+});
+
 export async function runAction(signal?: AbortSignal): Promise<void> {
   const githubToken = core.getInput("github-token", { required: true });
   const providerName = core.getInput("provider", { required: true });
   const model = core.getInput("model", { required: true });
   const apiKey = core.getInput("api-key", { required: true });
   const baseUrlInput = core.getInput("base-url").trim();
+  const minConfidenceInput = core.getInput("min-confidence").trim();
+  const maxCommentsInput = core.getInput("max-comments").trim();
 
   core.setSecret(githubToken);
   core.setSecret(apiKey);
+
+  const parsedThresholds = thresholdInputsSchema.safeParse({
+    minConfidence: minConfidenceInput.length > 0 ? minConfidenceInput : DEFAULT_MIN_CONFIDENCE,
+    maxComments: maxCommentsInput.length > 0 ? maxCommentsInput : DEFAULT_MAX_COMMENTS,
+  });
+  if (!parsedThresholds.success) {
+    throw new ConfigError("Invalid min-confidence or max-comments action input.");
+  }
 
   const parsedPayload = pullRequestPayloadSchema.safeParse(github.context.payload);
   if (!parsedPayload.success) {
@@ -49,15 +64,18 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
     ...(baseUrlInput.length > 0 ? { baseUrl: baseUrlInput } : {}),
   });
 
-  const systemPrompt = await loadPrompt("reviewer");
-  const reviewResult = await runReviewAgent({
+  const [reviewerPrompt, judgePrompt] = await Promise.all([loadPrompt("reviewer"), loadPrompt("judge")]);
+  const reviewResult = await reviewPullRequest({
     provider,
     review: {
       title: context.title,
       description: context.description,
       files,
     },
-    systemPrompt,
+    reviewerPrompt,
+    judgePrompt,
+    minConfidence: parsedThresholds.data.minConfidence,
+    maxComments: parsedThresholds.data.maxComments,
     ...(signal !== undefined ? { signal } : {}),
   });
 

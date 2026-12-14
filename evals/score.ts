@@ -1,20 +1,17 @@
 import type { Finding } from "../src/core/types.js";
 import type { EvalMetrics, EvalReport, ExpectedFinding } from "./schema.js";
 
+function safeRatio(numerator: number, denominator: number, emptyFallback: number): number {
+  if (denominator === 0) {
+    return emptyFallback;
+  }
+  return numerator / denominator;
+}
+
 function computeMetrics(truePositives: number, falsePositives: number, falseNegatives: number): EvalMetrics {
-  const precision =
-    truePositives + falsePositives === 0
-      ? falseNegatives === 0
-        ? 1
-        : 0
-      : truePositives / (truePositives + falsePositives);
-  const recall =
-    truePositives + falseNegatives === 0
-      ? falsePositives === 0
-        ? 1
-        : 0
-      : truePositives / (truePositives + falseNegatives);
-  const f1 = precision + recall === 0 ? 0 : (2 * precision * recall) / (precision + recall);
+  const precision = safeRatio(truePositives, truePositives + falsePositives, falseNegatives === 0 ? 1 : 0);
+  const recall = safeRatio(truePositives, truePositives + falseNegatives, falsePositives === 0 ? 1 : 0);
+  const f1 = safeRatio(2 * precision * recall, precision + recall, 0);
 
   return {
     truePositives,
@@ -26,7 +23,7 @@ function computeMetrics(truePositives: number, falsePositives: number, falseNega
   };
 }
 
-type ScorableFinding = Pick<Finding, "file" | "line" | "title" | "body">;
+type ScorableFinding = Pick<Finding, "file" | "line" | "body"> & { readonly title?: string };
 
 function matchesExpected(expected: ExpectedFinding, actual: ScorableFinding): boolean {
   if (actual.file !== expected.file) {
@@ -38,7 +35,7 @@ function matchesExpected(expected: ExpectedFinding, actual: ScorableFinding): bo
   if (expected.keywords.length === 0) {
     return true;
   }
-  const haystack = `${actual.title} ${actual.body}`.toLowerCase();
+  const haystack = `${actual.title ?? ""} ${actual.body}`.toLowerCase();
   return expected.keywords.some((keyword) => haystack.includes(keyword.toLowerCase()));
 }
 

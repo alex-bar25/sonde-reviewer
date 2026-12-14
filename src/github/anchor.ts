@@ -1,32 +1,11 @@
-import type { AnchoredComment, DiffFile, Finding } from "../core/types.js";
+import { collectDiffRightLines } from "../core/diff.js";
+import type { DiffFile, Finding } from "../core/types.js";
 
-function collectFileRightLines(file: DiffFile): Set<number> {
-  const lines = new Set<number>();
-  for (const hunk of file.hunks) {
-    for (const line of hunk.lines) {
-      if (line.newLine !== null) {
-        lines.add(line.newLine);
-      }
-    }
-  }
-  return lines;
-}
-
-function collectValidRightLines(files: readonly DiffFile[]): Map<string, Set<number>> {
-  const validByFile = new Map<string, Set<number>>();
-
-  for (const file of files) {
-    if (file.status === "deleted") {
-      continue;
-    }
-
-    const lines = collectFileRightLines(file);
-    if (lines.size > 0) {
-      validByFile.set(file.path, lines);
-    }
-  }
-
-  return validByFile;
+export interface AnchoredComment {
+  readonly path: string;
+  readonly line: number;
+  readonly side: "RIGHT";
+  readonly body: string;
 }
 
 function formatCommentBody(finding: Finding): string {
@@ -35,7 +14,7 @@ function formatCommentBody(finding: Finding): string {
 }
 
 export function anchorFindings(files: readonly DiffFile[], findings: readonly Finding[]): AnchoredComment[] {
-  const validByFile = collectValidRightLines(files);
+  const validByFile = collectDiffRightLines(files);
   const seen = new Set<string>();
   const comments: AnchoredComment[] = [];
 

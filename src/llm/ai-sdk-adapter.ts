@@ -13,7 +13,7 @@ const baseConfigFields = {
   maxRetries: z.number().int().min(0).max(5).default(2),
 };
 
-export const aiSdkProviderConfigSchema = z.discriminatedUnion("provider", [
+const aiSdkProviderConfigSchema = z.discriminatedUnion("provider", [
   z.object({
     provider: z.literal("openai"),
     ...baseConfigFields,
@@ -36,7 +36,7 @@ export const aiSdkProviderConfigSchema = z.discriminatedUnion("provider", [
   }),
 ]);
 
-export type AiSdkProviderConfig = z.infer<typeof aiSdkProviderConfigSchema>;
+type AiSdkProviderConfig = z.infer<typeof aiSdkProviderConfigSchema>;
 
 function buildLanguageModel(config: AiSdkProviderConfig): LanguageModel {
   const options = {
@@ -63,10 +63,7 @@ function buildLanguageModel(config: AiSdkProviderConfig): LanguageModel {
 export function createAiSdkProvider(rawConfig: unknown): LlmProvider {
   const parsed = aiSdkProviderConfigSchema.safeParse(rawConfig);
   if (!parsed.success) {
-    const summary = parsed.error.issues
-      .map((issue) => `${issue.path.join(".") || "config"}: ${issue.message}`)
-      .join("; ");
-    throw new ConfigError(`Invalid LLM provider config: ${summary}`);
+    throw new ConfigError(`Invalid LLM provider config:\n${z.prettifyError(parsed.error)}`);
   }
 
   const config = parsed.data;
