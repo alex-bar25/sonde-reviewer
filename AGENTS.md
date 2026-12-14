@@ -95,6 +95,7 @@ Follow `TESTING.md`. Tests never call a real LLM or the real GitHub API (use fak
 
 ## Collaboration
 
+- Never push directly to `main`. Always work on a feature branch, open a pull request automatically with a summary of the changes, share the PR link with Vlad, and merge only after review and green CI.
 - Vlad steers architecture and reviews; the agent implements in small, finished, tested steps.
 - When Vlad makes a decision, build on it. Raise a concern once with a reason, then move on.
 - Keep explanations short, direct, and plain (no em dashes, no marketing tone, no filler).
