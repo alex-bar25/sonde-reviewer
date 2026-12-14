@@ -1,0 +1,22 @@
+name: Sonde Code Reviewer
+description: Open-source AI code reviewer for GitHub pull requests
+inputs:
+  github-token:
+    description: GitHub token with pull-requests write permission
+    required: true
+    default: ${{ github.token }}
+  provider:
+    description: LLM provider name (openai, anthropic, google, openai-compatible)
+    required: true
+  model:
+    description: Model identifier for the configured provider
+    required: true
+  api-key:
+    description: API key for the configured LLM provider
+    required: true
+  base-url:
+    description: Custom API base URL (required for openai-compatible)
+    required: false
+runs:
+  using: node24
+  main: dist/action.js
