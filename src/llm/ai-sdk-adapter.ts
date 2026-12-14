@@ -78,6 +78,7 @@ export function createAiSdkProvider(rawConfig: unknown): LlmProvider {
       };
     },
     async generateObject<T>(request: GenerateObjectRequest<T>, signal?: AbortSignal): Promise<GenerateObjectResult<T>> {
+      signal?.throwIfAborted();
       try {
         const result = await generateText({
           model: languageModel,
@@ -99,6 +100,7 @@ export function createAiSdkProvider(rawConfig: unknown): LlmProvider {
           },
         };
       } catch (error) {
+        signal?.throwIfAborted();
         const message = error instanceof Error ? error.message : "Unknown provider error";
         throw new ProviderError(`LLM generation failed (${config.provider}): ${message}`, { cause: error });
       }

@@ -50,7 +50,7 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
   const pullNumber = parsedPayload.data.pull_request.number;
 
   const githubClient = createGitHubClient(githubToken);
-  const { context, files } = await githubClient.fetchPullRequest(owner, repo, pullNumber);
+  const { context, files } = await githubClient.fetchPullRequest(owner, repo, pullNumber, signal);
 
   if (context.isDraft) {
     core.info(`Skipping draft pull request #${String(pullNumber)}.`);
@@ -85,7 +85,7 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
   }
 
   const comments = anchorFindings(files, reviewResult.findings);
-  await githubClient.postInlineComments(context, comments);
+  await githubClient.postInlineComments(context, comments, signal);
 
   core.info(
     `Posted ${String(comments.length)} inline comment(s) on #${String(pullNumber)} (${String(reviewResult.usage.inputTokens)} in / ${String(reviewResult.usage.outputTokens)} out tokens).`,

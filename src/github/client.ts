@@ -44,19 +44,29 @@ export function createGitHubClient(token: string, baseUrl?: string) {
   });
 
   return {
-    async fetchPullRequest(owner: string, repo: string, pullNumber: number): Promise<PullRequestData> {
+    async fetchPullRequest(
+      owner: string,
+      repo: string,
+      pullNumber: number,
+      signal?: AbortSignal,
+    ): Promise<PullRequestData> {
+      signal?.throwIfAborted();
+      const requestOptions = signal !== undefined ? { request: { signal } } : {};
+
       try {
         const [metaResponse, diffResponse] = await Promise.all([
           octokit.rest.pulls.get({
             owner,
             repo,
             pull_number: pullNumber,
+            ...requestOptions,
           }),
           octokit.rest.pulls.get({
             owner,
             repo,
             pull_number: pullNumber,
             mediaType: { format: "diff" },
+            ...requestOptions,
           }),
         ]);
 
@@ -76,11 +86,17 @@ export function createGitHubClient(token: string, baseUrl?: string) {
           files: parsePullRequestDiff(rawDiff),
         };
       } catch (error) {
+        signal?.throwIfAborted();
         throw wrapGitHubError(`Failed to fetch PR #${String(pullNumber)}`, error);
       }
     },
 
-    async postInlineComments(context: PullRequestContext, comments: readonly AnchoredComment[]): Promise<void> {
+    async postInlineComments(
+      context: PullRequestContext,
+      comments: readonly AnchoredComment[],
+      signal?: AbortSignal,
+    ): Promise<void> {
+      signal?.throwIfAborted();
       if (comments.length === 0) {
         return;
       }
@@ -93,8 +109,10 @@ export function createGitHubClient(token: string, baseUrl?: string) {
           commit_id: context.headSha,
           event: "COMMENT",
           comments: [...comments],
+          ...(signal !== undefined ? { request: { signal } } : {}),
         });
       } catch (error) {
+        signal?.throwIfAborted();
         throw wrapGitHubError(`Failed to post review comments on PR #${String(context.number)}`, error);
       }
     },

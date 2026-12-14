@@ -306,4 +306,15 @@ describe("review pipeline integration", () => {
 
     await expect(githubClient.fetchPullRequest("acme", "sonde", 99)).rejects.toBeInstanceOf(GitHubError);
   });
+
+  it("aborts GitHub fetchPullRequest immediately when AbortSignal is already aborted", async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    const githubClient = createGitHubClient("ghs_fake_token");
+
+    await expect(githubClient.fetchPullRequest("acme", "sonde", 42, controller.signal)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+  });
 });

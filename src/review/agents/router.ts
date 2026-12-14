@@ -10,6 +10,10 @@ export interface RoutingRules {
   readonly agents?: Readonly<Partial<Record<AgentRole, readonly string[]>>>;
 }
 
+const DEFAULT_SECRET_PATTERNS = ["**/.env", "**/.env.*", "**/*.pem", "**/*.key"];
+const ALLOWED_ENV_TEMPLATES = ["**/.env.example", "**/.env.sample"];
+const isSecretFile = picomatch(DEFAULT_SECRET_PATTERNS, { dot: true, ignore: ALLOWED_ENV_TEMPLATES });
+
 const DEFAULT_IGNORE_PATTERNS = [
   "**/pnpm-lock.yaml",
   "**/package-lock.json",
@@ -62,7 +66,7 @@ export function routeFilesToAgents(files: readonly DiffFile[], rules?: RoutingRu
   const ignorePatterns = [...DEFAULT_IGNORE_PATTERNS, ...(rules?.ignore ?? [])];
   const isIgnored = compileMatcher(ignorePatterns);
   const reviewableFiles = files.filter(
-    (file) => file.status !== "deleted" && file.hunks.length > 0 && !isIgnored(file.path),
+    (file) => file.status !== "deleted" && file.hunks.length > 0 && !isSecretFile(file.path) && !isIgnored(file.path),
   );
   const matchers = buildRoleMatchers(rules);
   const routed = new Map<AgentRole, DiffFile[]>();

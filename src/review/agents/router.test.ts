@@ -86,6 +86,22 @@ describe("routeFilesToAgents", () => {
     expect(routed.get("security")?.map((file) => file.path)).toEqual(["infra/main.tf"]);
   });
 
+  it("excludes secret files (.env, .env.*, .pem, .key) while still allowing .env.example", () => {
+    const files = [
+      makeFile(".env"),
+      makeFile("apps/api/.env.production"),
+      makeFile("certs/server.pem"),
+      makeFile("certs/private.key"),
+      makeFile(".env.example"),
+      makeFile("src/index.ts"),
+    ];
+
+    const routed = routeFilesToAgents(files);
+
+    expect(routed.get("backend")?.map((file) => file.path)).toEqual([".env.example", "src/index.ts"]);
+    expect(routed.get("security")?.map((file) => file.path)).toEqual(["src/index.ts"]);
+  });
+
   it("omits agents that receive no matching files and handles dotfile paths", () => {
     const files = [makeFile("styles/reset.css")];
     const routed = routeFilesToAgents(files);

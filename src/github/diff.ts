@@ -30,7 +30,7 @@ function stripDiffPrefix(content: string): string {
 }
 
 function mapChange(change: parseDiff.Change): DiffLine | null {
-  if (change.content.startsWith("\\")) {
+  if (change.content.startsWith("\\ No newline")) {
     return null;
   }
   if (change.type === "add") {
