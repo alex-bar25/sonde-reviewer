@@ -20,9 +20,6 @@ export interface GenerateObjectResult<T> {
 
 export interface LlmProvider {
   readonly name: string;
-  generateObject<T>(
-    request: GenerateObjectRequest<T>,
-    signal?: AbortSignal,
-  ): Promise<GenerateObjectResult<T>>;
+  generateObject<T>(request: GenerateObjectRequest<T>, signal?: AbortSignal): Promise<GenerateObjectResult<T>>;
   capabilities(): ProviderCapabilities;
 }

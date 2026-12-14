@@ -12,9 +12,7 @@ function collectFileRightLines(file: DiffFile): Set<number> {
   return lines;
 }
 
-function collectValidRightLines(
-  files: readonly DiffFile[],
-): Map<string, Set<number>> {
+function collectValidRightLines(files: readonly DiffFile[]): Map<string, Set<number>> {
   const validByFile = new Map<string, Set<number>>();
 
   for (const file of files) {
@@ -36,10 +34,7 @@ function formatCommentBody(finding: Finding): string {
   return `**[${badge}] ${finding.title}**\n\n${finding.body}`;
 }
 
-export function anchorFindings(
-  files: readonly DiffFile[],
-  findings: readonly Finding[],
-): AnchoredComment[] {
+export function anchorFindings(files: readonly DiffFile[], findings: readonly Finding[]): AnchoredComment[] {
   const validByFile = collectValidRightLines(files);
   const seen = new Set<string>();
   const comments: AnchoredComment[] = [];

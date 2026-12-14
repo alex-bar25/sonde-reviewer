@@ -1,10 +1,5 @@
 import { z } from "zod";
-import {
-  findingSchema,
-  type Finding,
-  type ReviewInput,
-  type TokenUsage,
-} from "../core/types.js";
+import { findingSchema, type Finding, type ReviewInput, type TokenUsage } from "../core/types.js";
 import type { LlmProvider } from "../llm/provider.js";
 import { buildReviewUserPrompt } from "./prompt.js";
 
@@ -24,16 +19,9 @@ export interface ReviewAgentOutput {
   readonly usage: TokenUsage;
 }
 
-function hasReviewableHunks(review: ReviewInput): boolean {
-  return review.files.some(
-    (file) => file.status !== "deleted" && file.hunks.length > 0,
-  );
-}
-
-export async function runReviewAgent(
-  input: ReviewAgentInput,
-): Promise<ReviewAgentOutput> {
-  if (!hasReviewableHunks(input.review)) {
+export async function runReviewAgent(input: ReviewAgentInput): Promise<ReviewAgentOutput> {
+  const hasReviewableHunks = input.review.files.some((file) => file.status !== "deleted" && file.hunks.length > 0);
+  if (!hasReviewableHunks) {
     return {
       findings: [],
       usage: { inputTokens: 0, outputTokens: 0 },

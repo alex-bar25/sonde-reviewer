@@ -57,9 +57,7 @@ describe("buildReviewUserPrompt", () => {
     expect(prompt).toContain("Title: Fix divide by zero");
     expect(prompt).toContain("Description:\nGuards denominator");
     expect(prompt).toContain("File: src/calc.ts (modified)");
-    expect(prompt).toContain(
-      "L1   export function div(a: number, b: number) {",
-    );
+    expect(prompt).toContain("L1   export function div(a: number, b: number) {");
     expect(prompt).toContain("L2 +   if (b === 0) throw new Error('zero');");
     expect(prompt).toContain("   -   return a / b;");
     expect(prompt).toContain("L3 +   return a / b;");

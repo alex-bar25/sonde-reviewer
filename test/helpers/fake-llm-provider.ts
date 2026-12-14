@@ -1,8 +1,4 @@
-import type {
-  GenerateObjectRequest,
-  GenerateObjectResult,
-  LlmProvider,
-} from "../../src/llm/provider.js";
+import type { GenerateObjectRequest, GenerateObjectResult, LlmProvider } from "../../src/llm/provider.js";
 
 export type FakeLlmStep =
   | {
@@ -37,10 +33,7 @@ export class FakeLlmProvider implements LlmProvider {
     };
   }
 
-  async generateObject<T>(
-    request: GenerateObjectRequest<T>,
-    signal?: AbortSignal,
-  ): Promise<GenerateObjectResult<T>> {
+  async generateObject<T>(request: GenerateObjectRequest<T>, signal?: AbortSignal): Promise<GenerateObjectResult<T>> {
     this.calls.push({
       system: request.system,
       prompt: request.prompt,

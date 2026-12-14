@@ -8,11 +8,7 @@ function resolveStatus(file: parseDiff.File): DiffFile["status"] {
   if (file.new === true || file.from === "/dev/null") {
     return "added";
   }
-  if (
-    file.from !== undefined &&
-    file.to !== undefined &&
-    file.from !== file.to
-  ) {
+  if (file.from !== undefined && file.to !== undefined && file.from !== file.to) {
     return "renamed";
   }
   return "modified";

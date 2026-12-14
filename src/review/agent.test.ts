@@ -27,8 +27,7 @@ const SAMPLE_REVIEW: ReviewInput = {
             },
             {
               type: "add",
-              content:
-                "  return db.query(`SELECT * FROM users WHERE id = ${id}`);",
+              content: "  return db.query(`SELECT * FROM users WHERE id = ${id}`);",
               oldLine: null,
               newLine: 2,
             },
@@ -140,9 +139,7 @@ describe("runReviewAgent", () => {
     const controller = new AbortController();
     controller.abort();
 
-    const provider = new FakeLlmProvider([
-      { kind: "error", error: new ProviderError("rate limited") },
-    ]);
+    const provider = new FakeLlmProvider([{ kind: "error", error: new ProviderError("rate limited") }]);
 
     await expect(
       runReviewAgent({

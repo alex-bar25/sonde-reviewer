@@ -3,22 +3,19 @@ import { ConfigError } from "../core/errors.js";
 import { createAiSdkProvider } from "./ai-sdk-adapter.js";
 
 describe("createAiSdkProvider", () => {
-  it.each(["openai", "anthropic", "google"] as const)(
-    "creates a provider for %s",
-    (providerName) => {
-      const provider = createAiSdkProvider({
-        provider: providerName,
-        model: "test-model",
-        apiKey: "test-key",
-      });
+  it.each(["openai", "anthropic", "google"] as const)("creates a provider for %s", (providerName) => {
+    const provider = createAiSdkProvider({
+      provider: providerName,
+      model: "test-model",
+      apiKey: "test-key",
+    });
 
-      expect(provider.name).toBe(providerName);
-      expect(provider.capabilities()).toEqual({
-        structuredOutput: true,
-        promptCaching: providerName !== "google",
-      });
-    },
-  );
+    expect(provider.name).toBe(providerName);
+    expect(provider.capabilities()).toEqual({
+      structuredOutput: true,
+      promptCaching: providerName !== "google",
+    });
+  });
 
   it("creates an openai-compatible provider when baseUrl is given", () => {
     const provider = createAiSdkProvider({
