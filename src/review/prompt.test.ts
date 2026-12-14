@@ -79,8 +79,10 @@ describe("buildReviewUserPrompt", () => {
 });
 
 describe("loadPrompt", () => {
-  it("loads the versioned reviewer markdown prompt from prompts/", async () => {
-    const content = await loadPrompt("reviewer");
-    expect(content).toContain("<untrusted_pr_data>");
+  it("loads the versioned reviewer and judge markdown prompts from prompts/", async () => {
+    const [reviewer, judge] = await Promise.all([loadPrompt("reviewer"), loadPrompt("judge")]);
+    expect(reviewer).toContain("<untrusted_pr_data>");
+    expect(judge).toContain("<untrusted_pr_data>");
+    expect(judge).toContain("<candidate_findings>");
   });
 });
