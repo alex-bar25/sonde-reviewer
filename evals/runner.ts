@@ -4,9 +4,7 @@ import { z } from "zod";
 import { ConfigError } from "../src/core/errors.js";
 import { anchorFindings } from "../src/github/anchor.js";
 import { parsePullRequestDiff } from "../src/github/diff.js";
-import type { LlmProvider } from "../src/llm/provider.js";
-import { reviewPullRequest } from "../src/review/pipeline.js";
-import type { Scorer } from "../src/review/score/scorer.js";
+import { reviewPullRequest, type ReviewPipelineInput } from "../src/review/pipeline.js";
 import { evalCaseSchema, type EvalCaseResult, type EvalFixture, type EvalReport } from "./schema.js";
 import { aggregateScores, scoreCase } from "./score.js";
 
@@ -49,16 +47,8 @@ export async function loadEvalFixtures(fixturesDir = DEFAULT_FIXTURES_DIR): Prom
   return Promise.all(directories.map((dirName) => loadSingleFixture(path.join(fixturesDir, dirName))));
 }
 
-export interface RunEvalSuiteInput {
-  readonly provider: LlmProvider;
-  readonly judgeProvider?: LlmProvider;
-  readonly scorer?: Scorer;
+export interface RunEvalSuiteInput extends Omit<ReviewPipelineInput, "review"> {
   readonly fixtures: readonly EvalFixture[];
-  readonly reviewerPrompt: string;
-  readonly judgePrompt: string;
-  readonly minConfidence?: number;
-  readonly maxComments?: number;
-  readonly signal?: AbortSignal;
 }
 
 export async function runEvalSuite(input: RunEvalSuiteInput): Promise<EvalReport> {
@@ -89,7 +79,6 @@ export async function runEvalSuite(input: RunEvalSuiteInput): Promise<EvalReport
     const actualFindings = anchored.map((comment) => ({
       file: comment.path,
       line: comment.line,
-      title: "",
       body: comment.body,
     }));
 

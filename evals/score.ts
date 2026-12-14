@@ -23,7 +23,7 @@ function computeMetrics(truePositives: number, falsePositives: number, falseNega
   };
 }
 
-type ScorableFinding = Pick<Finding, "file" | "line" | "title" | "body">;
+type ScorableFinding = Pick<Finding, "file" | "line" | "body"> & { readonly title?: string };
 
 function matchesExpected(expected: ExpectedFinding, actual: ScorableFinding): boolean {
   if (actual.file !== expected.file) {
@@ -35,7 +35,7 @@ function matchesExpected(expected: ExpectedFinding, actual: ScorableFinding): bo
   if (expected.keywords.length === 0) {
     return true;
   }
-  const haystack = `${actual.title} ${actual.body}`.toLowerCase();
+  const haystack = `${actual.title ?? ""} ${actual.body}`.toLowerCase();
   return expected.keywords.some((keyword) => haystack.includes(keyword.toLowerCase()));
 }
 

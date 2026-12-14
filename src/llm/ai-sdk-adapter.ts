@@ -13,7 +13,7 @@ const baseConfigFields = {
   maxRetries: z.number().int().min(0).max(5).default(2),
 };
 
-export const aiSdkProviderConfigSchema = z.discriminatedUnion("provider", [
+const aiSdkProviderConfigSchema = z.discriminatedUnion("provider", [
   z.object({
     provider: z.literal("openai"),
     ...baseConfigFields,
@@ -36,7 +36,7 @@ export const aiSdkProviderConfigSchema = z.discriminatedUnion("provider", [
   }),
 ]);
 
-export type AiSdkProviderConfig = z.infer<typeof aiSdkProviderConfigSchema>;
+type AiSdkProviderConfig = z.infer<typeof aiSdkProviderConfigSchema>;
 
 function buildLanguageModel(config: AiSdkProviderConfig): LanguageModel {
   const options = {

@@ -1,8 +1,9 @@
 import { z } from "zod";
+import { isAddedDiffLine } from "../../core/diff.js";
 import type { Finding, ScoredFinding } from "../../core/types.js";
 import type { LlmProvider } from "../../llm/provider.js";
 import { buildReviewUserPrompt } from "../prompt.js";
-import { computeConfidence, isAnchoredToChangedLine } from "./confidence.js";
+import { computeConfidence } from "./confidence.js";
 import type { ScoreFindingsInput, ScoreFindingsOutput, Scorer } from "./scorer.js";
 
 const judgeVerdictSchema = z.object({
@@ -63,7 +64,7 @@ export function createJudgeScorer(options: JudgeScorerOptions): Scorer {
         const judgeReason = verdict?.reason ?? "Not corroborated by judge";
         const extraSignals = input.signals?.[index] ?? {};
         const anchoredToChangedLine =
-          extraSignals.anchoredToChangedLine ?? isAnchoredToChangedLine(input.review.files, finding.file, finding.line);
+          extraSignals.anchoredToChangedLine ?? isAddedDiffLine(input.review.files, finding.file, finding.line);
 
         return {
           ...finding,

@@ -12,6 +12,11 @@ export const findingSchema = z.object({
 });
 export type Finding = z.infer<typeof findingSchema>;
 
+export interface ScoredFinding extends Finding {
+  readonly confidence: number;
+  readonly judgeReason: string;
+}
+
 export interface DiffLine {
   readonly type: "add" | "del" | "context";
   readonly content: string;
@@ -34,42 +39,13 @@ export interface DiffFile {
   readonly hunks: readonly DiffHunk[];
 }
 
-export interface PullRequestContext {
-  readonly owner: string;
-  readonly repo: string;
-  readonly number: number;
-  readonly headSha: string;
-  readonly title: string;
-  readonly description: string;
-  readonly isDraft: boolean;
-}
-
 export interface ReviewInput {
   readonly title: string;
   readonly description: string;
   readonly files: readonly DiffFile[];
 }
 
-export interface AnchoredComment {
-  readonly path: string;
-  readonly line: number;
-  readonly side: "RIGHT";
-  readonly body: string;
-}
-
 export interface TokenUsage {
   readonly inputTokens: number;
   readonly outputTokens: number;
-}
-
-export interface ScoringSignals {
-  readonly anchoredToChangedLine: boolean;
-  readonly corroboratedByStaticTool: boolean;
-  readonly agentAgreementCount: number;
-  readonly feedbackAdjustment: number;
-}
-
-export interface ScoredFinding extends Finding {
-  readonly confidence: number;
-  readonly judgeReason: string;
 }

@@ -1,28 +1,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import type { DiffFile, ScoredFinding } from "../../core/types.js";
-import { computeConfidence, filterAndCapFindings, isAnchoredToChangedLine, isInDiffHunk } from "./confidence.js";
-
-const SAMPLE_FILES: readonly DiffFile[] = [
-  {
-    path: "src/app.ts",
-    previousPath: null,
-    status: "modified",
-    hunks: [
-      {
-        oldStart: 1,
-        oldLines: 2,
-        newStart: 1,
-        newLines: 3,
-        lines: [
-          { type: "context", content: "const a = 1;", oldLine: 1, newLine: 1 },
-          { type: "add", content: "const b = 2;", oldLine: null, newLine: 2 },
-          { type: "del", content: "const old = 0;", oldLine: 2, newLine: null },
-        ],
-      },
-    ],
-  },
-];
+import type { ScoredFinding } from "../../core/types.js";
+import { computeConfidence, filterAndCapFindings } from "./confidence.js";
 
 function makeFinding(overrides: Partial<ScoredFinding> = {}): ScoredFinding {
   return {
@@ -36,24 +15,6 @@ function makeFinding(overrides: Partial<ScoredFinding> = {}): ScoredFinding {
     ...overrides,
   };
 }
-
-describe("isInDiffHunk", () => {
-  it("returns true for added and context lines and false for out-of-hunk or unknown files", () => {
-    expect(isInDiffHunk(SAMPLE_FILES, "src/app.ts", 1)).toBe(true);
-    expect(isInDiffHunk(SAMPLE_FILES, "src/app.ts", 2)).toBe(true);
-    expect(isInDiffHunk(SAMPLE_FILES, "src/app.ts", 99)).toBe(false);
-    expect(isInDiffHunk(SAMPLE_FILES, "src/missing.ts", 2)).toBe(false);
-  });
-});
-
-describe("isAnchoredToChangedLine", () => {
-  it("returns true only for added lines, not context or unknown lines", () => {
-    expect(isAnchoredToChangedLine(SAMPLE_FILES, "src/app.ts", 2)).toBe(true);
-    expect(isAnchoredToChangedLine(SAMPLE_FILES, "src/app.ts", 1)).toBe(false);
-    expect(isAnchoredToChangedLine(SAMPLE_FILES, "src/app.ts", 99)).toBe(false);
-    expect(isAnchoredToChangedLine(SAMPLE_FILES, "src/missing.ts", 2)).toBe(false);
-  });
-});
 
 describe("computeConfidence", () => {
   it("applies deterministic signal boosts and penalties", () => {

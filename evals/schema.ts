@@ -17,8 +17,6 @@ export const evalCaseSchema = z.object({
   expectedFindings: z.array(expectedFindingSchema),
 });
 
-export type EvalCaseMetadata = z.infer<typeof evalCaseSchema>;
-
 export interface EvalFixture {
   readonly id: string;
   readonly title: string;

@@ -1,7 +1,8 @@
 import { Octokit, RequestError } from "octokit";
 import { z } from "zod";
 import { GitHubError } from "../core/errors.js";
-import type { AnchoredComment, DiffFile, PullRequestContext } from "../core/types.js";
+import type { DiffFile } from "../core/types.js";
+import type { AnchoredComment } from "./anchor.js";
 import { parsePullRequestDiff } from "./diff.js";
 
 const pullRequestMetadataSchema = z.object({
@@ -12,6 +13,16 @@ const pullRequestMetadataSchema = z.object({
     sha: z.string().min(1),
   }),
 });
+
+export interface PullRequestContext {
+  readonly owner: string;
+  readonly repo: string;
+  readonly number: number;
+  readonly headSha: string;
+  readonly title: string;
+  readonly description: string;
+  readonly isDraft: boolean;
+}
 
 export interface PullRequestData {
   readonly context: PullRequestContext;

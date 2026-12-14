@@ -1,7 +1,8 @@
+import { isInDiffHunk } from "../core/diff.js";
 import type { ReviewInput, ScoredFinding, TokenUsage } from "../core/types.js";
 import type { LlmProvider } from "../llm/provider.js";
 import { runReviewAgent } from "./agent.js";
-import { filterAndCapFindings, isInDiffHunk } from "./score/confidence.js";
+import { filterAndCapFindings } from "./score/confidence.js";
 import { createJudgeScorer } from "./score/judge.js";
 import type { Scorer } from "./score/scorer.js";
 

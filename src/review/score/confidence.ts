@@ -1,4 +1,5 @@
-import type { DiffFile, ScoredFinding, ScoringSignals, Severity } from "../../core/types.js";
+import type { ScoredFinding, Severity } from "../../core/types.js";
+import type { ScoringSignals } from "./scorer.js";
 
 const SEVERITY_RANK: Readonly<Record<Severity, number>> = {
   critical: 4,
@@ -22,22 +23,6 @@ function compareStrings(left: string, right: string): number {
     return 1;
   }
   return 0;
-}
-
-export function isInDiffHunk(files: readonly DiffFile[], filePath: string, line: number): boolean {
-  const file = files.find((candidate) => candidate.status !== "deleted" && candidate.path === filePath);
-  if (file === undefined) {
-    return false;
-  }
-  return file.hunks.some((hunk) => hunk.lines.some((entry) => entry.newLine === line));
-}
-
-export function isAnchoredToChangedLine(files: readonly DiffFile[], filePath: string, line: number): boolean {
-  const file = files.find((candidate) => candidate.status !== "deleted" && candidate.path === filePath);
-  if (file === undefined) {
-    return false;
-  }
-  return file.hunks.some((hunk) => hunk.lines.some((entry) => entry.type === "add" && entry.newLine === line));
 }
 
 export function computeConfidence(judgeScore: number, signals: Partial<ScoringSignals> = {}): number {

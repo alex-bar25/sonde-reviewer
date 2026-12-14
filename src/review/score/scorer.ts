@@ -1,4 +1,11 @@
-import type { Finding, ReviewInput, ScoredFinding, ScoringSignals, TokenUsage } from "../../core/types.js";
+import type { Finding, ReviewInput, ScoredFinding, TokenUsage } from "../../core/types.js";
+
+export interface ScoringSignals {
+  readonly anchoredToChangedLine: boolean;
+  readonly corroboratedByStaticTool: boolean;
+  readonly agentAgreementCount: number;
+  readonly feedbackAdjustment: number;
+}
 
 export interface ScoreFindingsInput {
   readonly review: ReviewInput;
