@@ -1,11 +1,11 @@
 import { collectDiffRightLines } from "../core/diff.js";
-import type { Finding, ReviewInput, ScoredFinding, TokenUsage } from "../core/types.js";
+import type { ReviewInput, ScoredFinding, TokenUsage } from "../core/types.js";
 import type { LlmProvider } from "../llm/provider.js";
 import { runCoordinator, type AgentFailure } from "./agents/coordinator.js";
 import type { AgentPrompts, RoutingRules } from "./agents/router.js";
 import { filterAndCapFindings } from "./score/confidence.js";
 import { createJudgeScorer } from "./score/judge.js";
-import type { Scorer, ScoringSignals } from "./score/scorer.js";
+import type { Scorer } from "./score/scorer.js";
 
 export const DEFAULT_MIN_CONFIDENCE = 70;
 export const DEFAULT_MAX_COMMENTS = 10;
@@ -40,19 +40,11 @@ export async function reviewPullRequest(input: ReviewPipelineInput): Promise<Rev
   });
 
   const validLinesByFile = collectDiffRightLines(input.review.files);
-  const inDiffFindings: Finding[] = [];
-  const inDiffSignals: Partial<ScoringSignals>[] = [];
+  const inDiffCandidates = coordinated.candidates.filter(
+    ({ finding }) => validLinesByFile.get(finding.file)?.has(finding.line) ?? false,
+  );
 
-  for (let index = 0; index < coordinated.findings.length; index += 1) {
-    const finding = coordinated.findings[index];
-    if (finding === undefined || !(validLinesByFile.get(finding.file)?.has(finding.line) ?? false)) {
-      continue;
-    }
-    inDiffFindings.push(finding);
-    inDiffSignals.push(coordinated.signals[index] ?? {});
-  }
-
-  if (inDiffFindings.length === 0) {
+  if (inDiffCandidates.length === 0) {
     return {
       findings: [],
       scoredFindings: [],
@@ -70,8 +62,7 @@ export async function reviewPullRequest(input: ReviewPipelineInput): Promise<Rev
 
   const scoredResult = await scorer.score({
     review: input.review,
-    findings: inDiffFindings,
-    signals: inDiffSignals,
+    candidates: inDiffCandidates,
     ...(input.signal !== undefined ? { signal: input.signal } : {}),
   });
 

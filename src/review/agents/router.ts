@@ -10,6 +10,15 @@ export interface RoutingRules {
   readonly agents?: Readonly<Partial<Record<AgentRole, readonly string[]>>>;
 }
 
+const DEFAULT_IGNORE_PATTERNS = [
+  "**/pnpm-lock.yaml",
+  "**/package-lock.json",
+  "**/yarn.lock",
+  "**/*.min.{js,css}",
+  "**/*.map",
+  "**/*.{md,txt,svg}",
+];
+
 const DEFAULT_FRONTEND_PATTERNS = [
   "**/*.{tsx,jsx,vue,svelte,css,scss,sass,less,html}",
   "**/components/**",
@@ -50,7 +59,8 @@ function buildRoleMatchers(rules?: RoutingRules): Readonly<Record<AgentRole, (fi
 }
 
 export function routeFilesToAgents(files: readonly DiffFile[], rules?: RoutingRules): Map<AgentRole, DiffFile[]> {
-  const isIgnored = compileMatcher(rules?.ignore ?? []);
+  const ignorePatterns = [...DEFAULT_IGNORE_PATTERNS, ...(rules?.ignore ?? [])];
+  const isIgnored = compileMatcher(ignorePatterns);
   const reviewableFiles = files.filter(
     (file) => file.status !== "deleted" && file.hunks.length > 0 && !isIgnored(file.path),
   );

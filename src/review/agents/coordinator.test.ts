@@ -105,10 +105,18 @@ describe("runCoordinator", () => {
     });
 
     expect(result.failures).toEqual([]);
-    expect(result.findings).toHaveLength(1);
-    expect(result.findings[0]?.severity).toBe("critical");
-    expect(result.findings[0]?.title).toBe("SQL injection");
-    expect(result.signals).toEqual([{ agentAgreementCount: 2 }]);
+    expect(result.candidates).toEqual([
+      {
+        finding: {
+          file: "src/api/users.ts",
+          line: 2,
+          severity: "critical",
+          title: "SQL injection",
+          body: "Interpolated id enables SQL injection; pass id as a query parameter.",
+        },
+        signals: { agentAgreementCount: 2 },
+      },
+    ]);
     expect(result.usage).toEqual({ inputTokens: 300, outputTokens: 70 });
     expect(provider.calls.map((call) => call.system)).toEqual(["Frontend prompt", "Backend prompt", "Security prompt"]);
   });
@@ -146,15 +154,15 @@ describe("runCoordinator", () => {
       agentPrompts: AGENT_PROMPTS,
     });
 
-    expect(result.findings).toHaveLength(1);
-    expect(result.findings[0]?.title).toBe("SQL injection");
-    expect(result.signals).toEqual([{ agentAgreementCount: 1 }]);
+    expect(result.candidates).toHaveLength(1);
+    expect(result.candidates[0]?.finding.title).toBe("SQL injection");
+    expect(result.candidates[0]?.signals).toEqual({ agentAgreementCount: 1 });
     expect(result.failures).toHaveLength(1);
     expect(result.failures[0]?.role).toBe("backend");
     expect(result.failures[0]?.error).toBeInstanceOf(ProviderError);
   });
 
-  it("throws when all routed agents fail", async () => {
+  it("throws AggregateError preserving all errors when every routed agent fails", async () => {
     const provider = new FakeLlmProvider([
       { kind: "error", error: new ProviderError("fail 1") },
       { kind: "error", error: new ProviderError("fail 2") },
@@ -167,7 +175,7 @@ describe("runCoordinator", () => {
         review: MIXED_REVIEW,
         agentPrompts: AGENT_PROMPTS,
       }),
-    ).rejects.toBeInstanceOf(ProviderError);
+    ).rejects.toSatisfy((error: unknown) => error instanceof AggregateError && error.errors.length === 3);
   });
 
   it("returns empty output without calling provider when no files route to any agent", async () => {
@@ -179,8 +187,7 @@ describe("runCoordinator", () => {
     });
 
     expect(result).toEqual({
-      findings: [],
-      signals: [],
+      candidates: [],
       usage: { inputTokens: 0, outputTokens: 0 },
       failures: [],
     });

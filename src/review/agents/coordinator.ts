@@ -1,7 +1,7 @@
 import { SEVERITY_RANK, type Finding, type ReviewInput, type TokenUsage } from "../../core/types.js";
 import type { LlmProvider } from "../../llm/provider.js";
-import { runReviewAgent } from "../agent.js";
-import type { ScoringSignals } from "../score/scorer.js";
+import { runReviewAgent, type ReviewAgentOutput } from "../agent.js";
+import type { CandidateFinding } from "../score/scorer.js";
 import { routeFilesToAgents, type AgentPrompts, type AgentRole, type RoutingRules } from "./router.js";
 
 export interface AgentFailure {
@@ -18,8 +18,7 @@ export interface CoordinatorInput {
 }
 
 export interface CoordinatorOutput {
-  readonly findings: readonly Finding[];
-  readonly signals: readonly Partial<ScoringSignals>[];
+  readonly candidates: readonly CandidateFinding[];
   readonly usage: TokenUsage;
   readonly failures: readonly AgentFailure[];
 }
@@ -28,6 +27,10 @@ interface MergedFinding {
   finding: Finding;
   roles: Set<AgentRole>;
 }
+
+type AgentOutcome =
+  | { readonly ok: true; readonly role: AgentRole; readonly output: ReviewAgentOutput }
+  | { readonly ok: false; readonly role: AgentRole; readonly error: unknown };
 
 function shouldReplaceFinding(existing: Finding, candidate: Finding): boolean {
   const severityDiff = SEVERITY_RANK[candidate.severity] - SEVERITY_RANK[existing.severity];
@@ -39,7 +42,7 @@ function shouldReplaceFinding(existing: Finding, candidate: Finding): boolean {
 
 function mergeAgentFindings(
   roleResults: readonly { readonly role: AgentRole; readonly findings: readonly Finding[] }[],
-): { readonly findings: Finding[]; readonly signals: Partial<ScoringSignals>[] } {
+): CandidateFinding[] {
   const mergedByLocation = new Map<string, MergedFinding>();
 
   for (const { role, findings } of roleResults) {
@@ -58,14 +61,10 @@ function mergeAgentFindings(
     }
   }
 
-  const findings: Finding[] = [];
-  const signals: Partial<ScoringSignals>[] = [];
-  for (const entry of mergedByLocation.values()) {
-    findings.push(entry.finding);
-    signals.push({ agentAgreementCount: entry.roles.size });
-  }
-
-  return { findings, signals };
+  return [...mergedByLocation.values()].map((entry) => ({
+    finding: entry.finding,
+    signals: { agentAgreementCount: entry.roles.size },
+  }));
 }
 
 export async function runCoordinator(input: CoordinatorInput): Promise<CoordinatorOutput> {
@@ -75,26 +74,29 @@ export async function runCoordinator(input: CoordinatorInput): Promise<Coordinat
   const assignments = [...routed.entries()];
   if (assignments.length === 0) {
     return {
-      findings: [],
-      signals: [],
+      candidates: [],
       usage: { inputTokens: 0, outputTokens: 0 },
       failures: [],
     };
   }
 
-  const settled = await Promise.allSettled(
-    assignments.map(async ([role, files]) => {
-      const output = await runReviewAgent({
-        provider: input.provider,
-        review: {
-          title: input.review.title,
-          description: input.review.description,
-          files,
-        },
-        systemPrompt: input.agentPrompts[role],
-        ...(input.signal !== undefined ? { signal: input.signal } : {}),
-      });
-      return { role, ...output };
+  const outcomes: AgentOutcome[] = await Promise.all(
+    assignments.map(async ([role, files]): Promise<AgentOutcome> => {
+      try {
+        const output = await runReviewAgent({
+          provider: input.provider,
+          review: {
+            title: input.review.title,
+            description: input.review.description,
+            files,
+          },
+          systemPrompt: input.agentPrompts[role],
+          ...(input.signal !== undefined ? { signal: input.signal } : {}),
+        });
+        return { ok: true, role, output };
+      } catch (error) {
+        return { ok: false, role, error };
+      }
     }),
   );
 
@@ -105,30 +107,29 @@ export async function runCoordinator(input: CoordinatorInput): Promise<Coordinat
   let inputTokens = 0;
   let outputTokens = 0;
 
-  for (let index = 0; index < settled.length; index += 1) {
-    const outcome = settled[index];
-    const assignment = assignments[index];
-    if (outcome === undefined || assignment === undefined) {
-      continue;
-    }
-
-    if (outcome.status === "fulfilled") {
-      successes.push({ role: outcome.value.role, findings: outcome.value.findings });
-      inputTokens += outcome.value.usage.inputTokens;
-      outputTokens += outcome.value.usage.outputTokens;
+  for (const outcome of outcomes) {
+    if (outcome.ok) {
+      successes.push({ role: outcome.role, findings: outcome.output.findings });
+      inputTokens += outcome.output.usage.inputTokens;
+      outputTokens += outcome.output.usage.outputTokens;
     } else {
-      failures.push({ role: assignment[0], error: outcome.reason });
+      failures.push({ role: outcome.role, error: outcome.error });
     }
   }
 
   if (successes.length === 0 && failures.length > 0) {
-    throw failures[0]?.error;
+    const [first] = failures;
+    if (failures.length === 1 && first !== undefined) {
+      throw first.error;
+    }
+    throw new AggregateError(
+      failures.map((failure) => failure.error),
+      `All ${String(failures.length)} review agents failed`,
+    );
   }
 
-  const merged = mergeAgentFindings(successes);
   return {
-    findings: merged.findings,
-    signals: merged.signals,
+    candidates: mergeAgentFindings(successes),
     usage: { inputTokens, outputTokens },
     failures,
   };

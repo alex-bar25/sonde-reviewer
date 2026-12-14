@@ -50,10 +50,13 @@ describe("routeFilesToAgents", () => {
     ]);
   });
 
-  it("skips deleted files, binary files without hunks, and ignored globs", () => {
+  it("skips deleted files, binary files, lockfiles, markdown docs, minified assets, and custom ignored globs", () => {
     const files = [
       makeFile("src/old.ts", "deleted", true),
       makeFile("assets/logo.png", "added", false),
+      makeFile("pnpm-lock.yaml"),
+      makeFile("README.md"),
+      makeFile("dist/bundle.min.js"),
       makeFile("src/generated/client.ts"),
       makeFile("src/service.ts"),
     ];
