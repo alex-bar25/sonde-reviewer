@@ -17,6 +17,14 @@ inputs:
   base-url:
     description: Custom API base URL (required for openai-compatible)
     required: false
+  min-confidence:
+    description: Minimum confidence score (0-100) required to post an inline comment
+    required: false
+    default: "70"
+  max-comments:
+    description: Maximum number of inline comments to post per review
+    required: false
+    default: "10"
 runs:
   using: node24
   main: dist/action.js

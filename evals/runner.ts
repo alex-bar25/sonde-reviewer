@@ -4,7 +4,8 @@ import { ConfigError } from "../src/core/errors.js";
 import { anchorFindings } from "../src/github/anchor.js";
 import { parsePullRequestDiff } from "../src/github/diff.js";
 import type { LlmProvider } from "../src/llm/provider.js";
-import { runReviewAgent } from "../src/review/agent.js";
+import { reviewPullRequest } from "../src/review/pipeline.js";
+import type { Scorer } from "../src/review/score/scorer.js";
 import { evalCaseSchema, type EvalCaseResult, type EvalFixture, type EvalReport } from "./schema.js";
 import { aggregateScores, scoreCase } from "./score.js";
 
@@ -52,8 +53,13 @@ export async function loadEvalFixtures(fixturesDir = DEFAULT_FIXTURES_DIR): Prom
 
 export interface RunEvalSuiteInput {
   readonly provider: LlmProvider;
+  readonly judgeProvider?: LlmProvider;
+  readonly scorer?: Scorer;
   readonly fixtures: readonly EvalFixture[];
-  readonly systemPrompt: string;
+  readonly reviewerPrompt: string;
+  readonly judgePrompt: string;
+  readonly minConfidence?: number;
+  readonly maxComments?: number;
   readonly signal?: AbortSignal;
 }
 
@@ -67,14 +73,19 @@ export async function runEvalSuite(input: RunEvalSuiteInput): Promise<EvalReport
       throw new Error("Aborted");
     }
 
-    const result = await runReviewAgent({
+    const result = await reviewPullRequest({
       provider: input.provider,
+      ...(input.judgeProvider !== undefined ? { judgeProvider: input.judgeProvider } : {}),
+      ...(input.scorer !== undefined ? { scorer: input.scorer } : {}),
       review: {
         title: fixture.title,
         description: fixture.description,
         files: fixture.files,
       },
-      systemPrompt: input.systemPrompt,
+      reviewerPrompt: input.reviewerPrompt,
+      judgePrompt: input.judgePrompt,
+      ...(input.minConfidence !== undefined ? { minConfidence: input.minConfidence } : {}),
+      ...(input.maxComments !== undefined ? { maxComments: input.maxComments } : {}),
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
     });
 

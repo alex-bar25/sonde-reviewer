@@ -61,3 +61,15 @@ export interface TokenUsage {
   readonly inputTokens: number;
   readonly outputTokens: number;
 }
+
+export interface ScoringSignals {
+  readonly anchoredToChangedLine: boolean;
+  readonly corroboratedByStaticTool: boolean;
+  readonly agentAgreementCount: number;
+  readonly feedbackAdjustment: number;
+}
+
+export interface ScoredFinding extends Finding {
+  readonly confidence: number;
+  readonly judgeReason: string;
+}

@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { GitHubError } from "../../src/core/errors.js";
 import { anchorFindings } from "../../src/github/anchor.js";
 import { createGitHubClient } from "../../src/github/client.js";
-import { runReviewAgent } from "../../src/review/agent.js";
+import { reviewPullRequest } from "../../src/review/pipeline.js";
 import { loadPrompt } from "../../src/review/prompt.js";
 import { FakeLlmProvider } from "../helpers/fake-llm-provider.js";
 
@@ -34,8 +34,8 @@ afterAll(() => {
   server.close();
 });
 
-describe("minimal review pipeline integration", () => {
-  it("fetches a PR diff, runs the agent, filters out-of-diff findings, and posts inline comments", async () => {
+describe("review pipeline integration", () => {
+  it("fetches a PR diff, runs reviewer + judge, drops low-confidence and out-of-diff findings, and posts inline comments", async () => {
     let postedBody: unknown = null;
 
     server.use(
@@ -63,7 +63,7 @@ describe("minimal review pipeline integration", () => {
     const githubClient = createGitHubClient("ghs_fake_token");
     const { context, files } = await githubClient.fetchPullRequest("acme", "sonde", 42);
 
-    const provider = new FakeLlmProvider([
+    const reviewerProvider = new FakeLlmProvider([
       {
         kind: "output",
         value: {
@@ -76,18 +76,18 @@ describe("minimal review pipeline integration", () => {
               body: 'Use strict equality (`role === "admin"`) instead of `includes`.',
             },
             {
+              file: "src/auth.ts",
+              line: 3,
+              severity: "low",
+              title: "Refuted low-confidence nit",
+              body: "Judge will score below threshold.",
+            },
+            {
               file: "src/nonexistent.ts",
               line: 1,
               severity: "low",
               title: "Hallucinated file",
               body: "Should be dropped by anchoring.",
-            },
-            {
-              file: "src/auth.ts",
-              line: 99,
-              severity: "medium",
-              title: "Out of hunk line",
-              body: "Should also be dropped.",
             },
           ],
         },
@@ -96,20 +96,40 @@ describe("minimal review pipeline integration", () => {
       },
     ]);
 
-    const systemPrompt = await loadPrompt("reviewer");
-    const result = await runReviewAgent({
-      provider,
+    const judgeProvider = new FakeLlmProvider([
+      {
+        kind: "output",
+        value: {
+          verdicts: [
+            { index: 0, score: 95, reason: "Clear authorization bypass." },
+            { index: 1, score: 40, reason: "False positive." },
+            { index: 2, score: 90, reason: "Still unanchorable." },
+          ],
+        },
+        inputTokens: 210,
+        outputTokens: 55,
+      },
+    ]);
+
+    const [reviewerPrompt, judgePrompt] = await Promise.all([loadPrompt("reviewer"), loadPrompt("judge")]);
+    const result = await reviewPullRequest({
+      provider: reviewerProvider,
+      judgeProvider,
       review: {
         title: context.title,
         description: context.description,
         files,
       },
-      systemPrompt,
+      reviewerPrompt,
+      judgePrompt,
+      minConfidence: 70,
+      maxComments: 10,
     });
 
     const comments = anchorFindings(files, result.findings);
     await githubClient.postInlineComments(context, comments);
 
+    expect(result.usage).toEqual({ inputTokens: 530, outputTokens: 140 });
     expect(postedBody).toEqual({
       commit_id: "abc123def456",
       event: "COMMENT",
@@ -124,7 +144,7 @@ describe("minimal review pipeline integration", () => {
     });
   });
 
-  it("does not call GitHub createReview when no comments survive anchoring", async () => {
+  it("does not call GitHub createReview when no comments survive scoring and anchoring", async () => {
     let reviewPosted = false;
 
     server.use(
@@ -150,15 +170,16 @@ describe("minimal review pipeline integration", () => {
     const { context, files } = await githubClient.fetchPullRequest("acme", "sonde", 7);
 
     const provider = new FakeLlmProvider([]);
-    const systemPrompt = await loadPrompt("reviewer");
-    const result = await runReviewAgent({
+    const [reviewerPrompt, judgePrompt] = await Promise.all([loadPrompt("reviewer"), loadPrompt("judge")]);
+    const result = await reviewPullRequest({
       provider,
       review: {
         title: context.title,
         description: context.description,
         files,
       },
-      systemPrompt,
+      reviewerPrompt,
+      judgePrompt,
     });
 
     const comments = anchorFindings(files, result.findings);

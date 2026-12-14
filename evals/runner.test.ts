@@ -52,7 +52,7 @@ describe("loadEvalFixtures", () => {
 });
 
 describe("runEvalSuite", () => {
-  it("runs all fixtures through the review agent, anchors findings, and aggregates metrics", async () => {
+  it("runs fixtures through reviewer, judge, thresholding, and anchoring and aggregates metrics", async () => {
     const fixtures = await loadEvalFixtures();
     const firstBug = fixtures.find((fixture) => fixture.id === "01-sql-injection");
     const cleanCase = fixtures.find((fixture) => fixture.id === "05-clean-refactor");
@@ -63,7 +63,7 @@ describe("runEvalSuite", () => {
       return;
     }
 
-    const provider = new FakeLlmProvider([
+    const reviewerProvider = new FakeLlmProvider([
       {
         kind: "output",
         value: {
@@ -74,6 +74,13 @@ describe("runEvalSuite", () => {
               severity: "critical",
               title: "SQL injection via template string",
               body: "Use parameterized queries instead of interpolating email.",
+            },
+            {
+              file: "src/db/users.ts",
+              line: 5,
+              severity: "low",
+              title: "Weak nit",
+              body: "Refuted by judge.",
             },
             {
               file: "src/db/users.ts",
@@ -95,10 +102,28 @@ describe("runEvalSuite", () => {
       },
     ]);
 
+    const judgeProvider = new FakeLlmProvider([
+      {
+        kind: "output",
+        value: {
+          verdicts: [
+            { index: 0, score: 95, reason: "Confirmed SQL injection." },
+            { index: 1, score: 30, reason: "False positive nit." },
+            { index: 2, score: 90, reason: "Out of diff anyway." },
+          ],
+        },
+        inputTokens: 120,
+        outputTokens: 30,
+      },
+    ]);
+
     const report = await runEvalSuite({
-      provider,
+      provider: reviewerProvider,
+      judgeProvider,
       fixtures: [firstBug, cleanCase],
-      systemPrompt: "Test prompt",
+      reviewerPrompt: "Test reviewer prompt",
+      judgePrompt: "Test judge prompt",
+      minConfidence: 70,
     });
 
     expect(report.cases).toHaveLength(2);
@@ -111,7 +136,7 @@ describe("runEvalSuite", () => {
       recall: 1,
       f1: 1,
     });
-    expect(report.totalUsage).toEqual({ inputTokens: 350, outputTokens: 60 });
+    expect(report.totalUsage).toEqual({ inputTokens: 470, outputTokens: 90 });
   });
 
   it("stops immediately when AbortSignal is already aborted", async () => {
@@ -130,7 +155,8 @@ describe("runEvalSuite", () => {
       runEvalSuite({
         provider,
         fixtures: [first],
-        systemPrompt: "Test prompt",
+        reviewerPrompt: "Reviewer",
+        judgePrompt: "Judge",
         signal: controller.signal,
       }),
     ).rejects.toThrow("Aborted");

@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest";
+import { FakeLlmProvider } from "../../../test/helpers/fake-llm-provider.js";
+import type { Finding, ReviewInput } from "../../core/types.js";
+import { loadPrompt } from "../prompt.js";
+import { createJudgeScorer } from "./judge.js";
+
+const SAMPLE_REVIEW: ReviewInput = {
+  title: "Add user query",
+  description: "Looks up user",
+  files: [
+    {
+      path: "src/users.ts",
+      previousPath: null,
+      status: "modified",
+      hunks: [
+        {
+          oldStart: 1,
+          oldLines: 2,
+          newStart: 1,
+          newLines: 3,
+          lines: [
+            { type: "context", content: "export function find(id: string) {", oldLine: 1, newLine: 1 },
+            {
+              type: "add",
+              content: "  return db.query(`SELECT * FROM users WHERE id = ${id}`);",
+              oldLine: null,
+              newLine: 2,
+            },
+            { type: "context", content: "}", oldLine: 2, newLine: 3 },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+const SAMPLE_FINDINGS: readonly Finding[] = [
+  {
+    file: "src/users.ts",
+    line: 2,
+    severity: "critical",
+    title: "SQL injection",
+    body: "Use parameterized query.",
+  },
+  {
+    file: "src/users.ts",
+    line: 1,
+    severity: "low",
+    title: "Context line nit",
+    body: "Rename function.",
+  },
+];
+
+describe("createJudgeScorer", () => {
+  it("scores findings in a fresh judge context and applies deterministic signals", async () => {
+    const provider = new FakeLlmProvider([
+      {
+        kind: "output",
+        value: {
+          verdicts: [
+            { index: 0, score: 85, reason: "Direct interpolation into SQL query." },
+            { index: 1, score: 40, reason: "Style nit on untouched signature." },
+          ],
+        },
+        inputTokens: 180,
+        outputTokens: 45,
+      },
+    ]);
+
+    const systemPrompt = await loadPrompt("judge");
+    const scorer = createJudgeScorer({ provider, systemPrompt });
+    const output = await scorer.score({
+      review: SAMPLE_REVIEW,
+      findings: SAMPLE_FINDINGS,
+      signals: [{ corroboratedByStaticTool: true }, {}],
+    });
+
+    expect(output.usage).toEqual({ inputTokens: 180, outputTokens: 45 });
+    expect(output.findings).toEqual([
+      {
+        ...SAMPLE_FINDINGS[0],
+        confidence: 100,
+        judgeReason: "Direct interpolation into SQL query.",
+      },
+      {
+        ...SAMPLE_FINDINGS[1],
+        confidence: 25,
+        judgeReason: "Style nit on untouched signature.",
+      },
+    ]);
+    expect(provider.calls).toHaveLength(1);
+    expect(provider.calls[0]?.system).toBe(systemPrompt);
+    expect(provider.calls[0]?.prompt).toContain("<untrusted_pr_data>");
+    expect(provider.calls[0]?.prompt).toContain("<candidate_findings>");
+  });
+
+  it("skips calling the provider when there are no candidate findings", async () => {
+    const provider = new FakeLlmProvider([]);
+    const scorer = createJudgeScorer({ provider, systemPrompt: "Judge prompt" });
+
+    const output = await scorer.score({ review: SAMPLE_REVIEW, findings: [] });
+
+    expect(output).toEqual({
+      findings: [],
+      usage: { inputTokens: 0, outputTokens: 0 },
+    });
+    expect(provider.calls).toHaveLength(0);
+  });
+
+  it("fails closed with confidence 0 when judge omits a finding and ignores out-of-range indices", async () => {
+    const provider = new FakeLlmProvider([
+      {
+        kind: "output",
+        value: {
+          verdicts: [
+            { index: 0, score: 90, reason: "Confirmed." },
+            { index: 99, score: 100, reason: "Invalid index." },
+          ],
+        },
+      },
+    ]);
+
+    const scorer = createJudgeScorer({ provider, systemPrompt: "Judge prompt" });
+    const output = await scorer.score({ review: SAMPLE_REVIEW, findings: SAMPLE_FINDINGS });
+
+    expect(output.findings[0]?.confidence).toBe(90);
+    expect(output.findings[1]?.confidence).toBe(0);
+    expect(output.findings[1]?.judgeReason).toBe("Not corroborated by judge");
+  });
+
+  it("propagates AbortSignal cancellation to the judge provider", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const provider = new FakeLlmProvider([]);
+    const scorer = createJudgeScorer({ provider, systemPrompt: "Judge prompt" });
+
+    await expect(
+      scorer.score({
+        review: SAMPLE_REVIEW,
+        findings: SAMPLE_FINDINGS,
+        signal: controller.signal,
+      }),
+    ).rejects.toThrow("Aborted");
+    expect(provider.calls[0]?.aborted).toBe(true);
+  });
+});
