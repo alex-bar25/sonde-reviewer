@@ -14,6 +14,24 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.round(value)));
 }
 
+function compareStrings(left: string, right: string): number {
+  if (left < right) {
+    return -1;
+  }
+  if (left > right) {
+    return 1;
+  }
+  return 0;
+}
+
+export function isInDiffHunk(files: readonly DiffFile[], filePath: string, line: number): boolean {
+  const file = files.find((candidate) => candidate.status !== "deleted" && candidate.path === filePath);
+  if (file === undefined) {
+    return false;
+  }
+  return file.hunks.some((hunk) => hunk.lines.some((entry) => entry.newLine === line));
+}
+
 export function isAnchoredToChangedLine(files: readonly DiffFile[], filePath: string, line: number): boolean {
   const file = files.find((candidate) => candidate.status !== "deleted" && candidate.path === filePath);
   if (file === undefined) {
@@ -49,16 +67,18 @@ function compareFindings(left: ScoredFinding, right: ScoredFinding): number {
   if (severityDiff !== 0) {
     return severityDiff;
   }
-  if (left.file !== right.file) {
-    return left.file.localeCompare(right.file);
+  const fileDiff = compareStrings(left.file, right.file);
+  if (fileDiff !== 0) {
+    return fileDiff;
   }
   if (left.line !== right.line) {
     return left.line - right.line;
   }
-  if (left.title !== right.title) {
-    return left.title.localeCompare(right.title);
+  const titleDiff = compareStrings(left.title, right.title);
+  if (titleDiff !== 0) {
+    return titleDiff;
   }
-  return left.body.localeCompare(right.body);
+  return compareStrings(left.body, right.body);
 }
 
 export interface FilterFindingsOptions {

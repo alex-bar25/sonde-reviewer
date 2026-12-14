@@ -159,7 +159,7 @@ describe("runEvalSuite", () => {
         judgePrompt: "Judge",
         signal: controller.signal,
       }),
-    ).rejects.toThrow("Aborted");
+    ).rejects.toMatchObject({ name: "AbortError" });
     expect(provider.calls).toHaveLength(0);
   });
 });

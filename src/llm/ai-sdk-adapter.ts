@@ -63,10 +63,7 @@ function buildLanguageModel(config: AiSdkProviderConfig): LanguageModel {
 export function createAiSdkProvider(rawConfig: unknown): LlmProvider {
   const parsed = aiSdkProviderConfigSchema.safeParse(rawConfig);
   if (!parsed.success) {
-    const summary = parsed.error.issues
-      .map((issue) => `${issue.path.join(".") || "config"}: ${issue.message}`)
-      .join("; ");
-    throw new ConfigError(`Invalid LLM provider config: ${summary}`);
+    throw new ConfigError(`Invalid LLM provider config:\n${z.prettifyError(parsed.error)}`);
   }
 
   const config = parsed.data;

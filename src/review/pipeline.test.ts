@@ -113,4 +113,57 @@ describe("reviewPullRequest", () => {
     });
     expect(judgeProvider.calls).toHaveLength(0);
   });
+
+  it("drops out-of-diff findings before judging so they never consume maxComments slots", async () => {
+    const reviewerProvider = new FakeLlmProvider([
+      {
+        kind: "output",
+        value: {
+          findings: [
+            {
+              file: "src/hallucinated.ts",
+              line: 99,
+              severity: "critical",
+              title: "Ghost file bug",
+              body: "Does not exist in diff.",
+            },
+            {
+              file: "src/users.ts",
+              line: 2,
+              severity: "high",
+              title: "SQL injection",
+              body: "Use parameterized queries.",
+            },
+          ],
+        },
+        inputTokens: 120,
+        outputTokens: 30,
+      },
+    ]);
+
+    const judgeProvider = new FakeLlmProvider([
+      {
+        kind: "output",
+        value: {
+          verdicts: [{ index: 0, score: 85, reason: "Confirmed SQL injection." }],
+        },
+        inputTokens: 90,
+        outputTokens: 20,
+      },
+    ]);
+
+    const result = await reviewPullRequest({
+      provider: reviewerProvider,
+      judgeProvider,
+      review: SAMPLE_REVIEW,
+      reviewerPrompt: "Reviewer",
+      judgePrompt: "Judge",
+      minConfidence: 70,
+      maxComments: 1,
+    });
+
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]?.title).toBe("SQL injection");
+    expect(judgeProvider.calls[0]?.prompt).not.toContain("src/hallucinated.ts");
+  });
 });

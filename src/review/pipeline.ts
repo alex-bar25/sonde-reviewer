@@ -1,7 +1,7 @@
 import type { ReviewInput, ScoredFinding, TokenUsage } from "../core/types.js";
 import type { LlmProvider } from "../llm/provider.js";
 import { runReviewAgent } from "./agent.js";
-import { filterAndCapFindings } from "./score/confidence.js";
+import { filterAndCapFindings, isInDiffHunk } from "./score/confidence.js";
 import { createJudgeScorer } from "./score/judge.js";
 import type { Scorer } from "./score/scorer.js";
 
@@ -34,7 +34,11 @@ export async function reviewPullRequest(input: ReviewPipelineInput): Promise<Rev
     ...(input.signal !== undefined ? { signal: input.signal } : {}),
   });
 
-  if (agentResult.findings.length === 0) {
+  const inDiffFindings = agentResult.findings.filter((finding) =>
+    isInDiffHunk(input.review.files, finding.file, finding.line),
+  );
+
+  if (inDiffFindings.length === 0) {
     return {
       findings: [],
       scoredFindings: [],
@@ -51,7 +55,7 @@ export async function reviewPullRequest(input: ReviewPipelineInput): Promise<Rev
 
   const scoredResult = await scorer.score({
     review: input.review,
-    findings: agentResult.findings,
+    findings: inDiffFindings,
     ...(input.signal !== undefined ? { signal: input.signal } : {}),
   });
 

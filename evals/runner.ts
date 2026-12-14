@@ -1,5 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { z } from "zod";
 import { ConfigError } from "../src/core/errors.js";
 import { anchorFindings } from "../src/github/anchor.js";
 import { parsePullRequestDiff } from "../src/github/diff.js";
@@ -26,10 +27,7 @@ async function loadSingleFixture(fixtureDir: string): Promise<EvalFixture> {
 
   const parsed = evalCaseSchema.safeParse(json);
   if (!parsed.success) {
-    const summary = parsed.error.issues
-      .map((issue) => `${issue.path.join(".") || "case"}: ${issue.message}`)
-      .join("; ");
-    throw new ConfigError(`Invalid eval fixture in ${fixtureDir}: ${summary}`);
+    throw new ConfigError(`Invalid eval fixture in ${fixtureDir}:\n${z.prettifyError(parsed.error)}`);
   }
 
   return {
@@ -46,7 +44,7 @@ export async function loadEvalFixtures(fixturesDir = DEFAULT_FIXTURES_DIR): Prom
   const directories = entries
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
-    .sort();
+    .toSorted();
 
   return Promise.all(directories.map((dirName) => loadSingleFixture(path.join(fixturesDir, dirName))));
 }
@@ -69,9 +67,7 @@ export async function runEvalSuite(input: RunEvalSuiteInput): Promise<EvalReport
   let outputTokens = 0;
 
   for (const fixture of input.fixtures) {
-    if (input.signal?.aborted === true) {
-      throw new Error("Aborted");
-    }
+    input.signal?.throwIfAborted();
 
     const result = await reviewPullRequest({
       provider: input.provider,

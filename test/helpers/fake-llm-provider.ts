@@ -41,9 +41,7 @@ export class FakeLlmProvider implements LlmProvider {
       aborted: signal?.aborted ?? false,
     });
 
-    if (signal?.aborted === true) {
-      throw new Error("Aborted");
-    }
+    signal?.throwIfAborted();
 
     const step = this.steps[this.index];
     this.index += 1;
