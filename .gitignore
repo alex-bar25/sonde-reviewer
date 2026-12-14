@@ -1,0 +1,14 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.idea/
+.vscode/
+*.swp
+.claude/settings.local.json
+.sonde/
+evals/output/
