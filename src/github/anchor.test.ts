@@ -123,12 +123,7 @@ describe("anchorFindings", () => {
     const findingArb = fc.record({
       file: fc.constantFrom("src/app.ts", "src/removed.ts", "src/other.ts"),
       line: fc.integer({ min: 1, max: 30 }),
-      severity: fc.constantFrom(
-        "critical" as const,
-        "high" as const,
-        "medium" as const,
-        "low" as const,
-      ),
+      severity: fc.constantFrom("critical" as const, "high" as const, "medium" as const, "low" as const),
       title: fc.string({ minLength: 1, maxLength: 30 }),
       body: fc.string({ minLength: 1, maxLength: 60 }),
     });

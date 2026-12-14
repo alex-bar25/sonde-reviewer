@@ -20,10 +20,7 @@ export default defineConfig(
     rules: {
       "max-depth": ["error", 3],
       "no-else-return": "error",
-      "@typescript-eslint/consistent-type-assertions": [
-        "error",
-        { assertionStyle: "never" },
-      ],
+      "@typescript-eslint/consistent-type-assertions": ["error", { assertionStyle: "never" }],
     },
   },
   {
@@ -66,8 +63,7 @@ export default defineConfig(
                 "**/action",
                 "**/action/*",
               ],
-              message:
-                "src/review must not import src/github, src/app, src/cli, or src/action.",
+              message: "src/review must not import src/github, src/app, src/cli, or src/action.",
             },
           ],
         },

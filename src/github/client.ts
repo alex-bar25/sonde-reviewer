@@ -1,11 +1,7 @@
-import { Octokit } from "octokit";
+import { Octokit, RequestError } from "octokit";
 import { z } from "zod";
 import { GitHubError } from "../core/errors.js";
-import type {
-  AnchoredComment,
-  DiffFile,
-  PullRequestContext,
-} from "../core/types.js";
+import type { AnchoredComment, DiffFile, PullRequestContext } from "../core/types.js";
 import { parsePullRequestDiff } from "./diff.js";
 
 const pullRequestMetadataSchema = z.object({
@@ -17,29 +13,17 @@ const pullRequestMetadataSchema = z.object({
   }),
 });
 
-const httpErrorSchema = z.object({
-  status: z.number().int().optional(),
-  message: z.string().optional(),
-});
-
 export interface PullRequestData {
   readonly context: PullRequestContext;
   readonly files: readonly DiffFile[];
 }
 
 function wrapGitHubError(action: string, error: unknown): GitHubError {
-  if (error instanceof GitHubError) {
-    return error;
+  if (error instanceof RequestError) {
+    return new GitHubError(`${action}: ${error.message}`, error.status, { cause: error });
   }
-  const parsed = httpErrorSchema.safeParse(error);
-  const status = parsed.success ? parsed.data.status : undefined;
-  const detail =
-    parsed.success && parsed.data.message !== undefined
-      ? parsed.data.message
-      : error instanceof Error
-        ? error.message
-        : "Unknown GitHub API error";
-  return new GitHubError(`${action}: ${detail}`, status, { cause: error });
+  const detail = error instanceof Error ? error.message : "Unknown GitHub API error";
+  return new GitHubError(`${action}: ${detail}`, undefined, { cause: error });
 }
 
 export function createGitHubClient(token: string, baseUrl?: string) {
@@ -49,11 +33,7 @@ export function createGitHubClient(token: string, baseUrl?: string) {
   });
 
   return {
-    async fetchPullRequest(
-      owner: string,
-      repo: string,
-      pullNumber: number,
-    ): Promise<PullRequestData> {
+    async fetchPullRequest(owner: string, repo: string, pullNumber: number): Promise<PullRequestData> {
       try {
         const [metaResponse, diffResponse] = await Promise.all([
           octokit.rest.pulls.get({
@@ -85,17 +65,11 @@ export function createGitHubClient(token: string, baseUrl?: string) {
           files: parsePullRequestDiff(rawDiff),
         };
       } catch (error) {
-        throw wrapGitHubError(
-          `Failed to fetch PR #${String(pullNumber)}`,
-          error,
-        );
+        throw wrapGitHubError(`Failed to fetch PR #${String(pullNumber)}`, error);
       }
     },
 
-    async postInlineComments(
-      context: PullRequestContext,
-      comments: readonly AnchoredComment[],
-    ): Promise<void> {
+    async postInlineComments(context: PullRequestContext, comments: readonly AnchoredComment[]): Promise<void> {
       if (comments.length === 0) {
         return;
       }
@@ -107,18 +81,10 @@ export function createGitHubClient(token: string, baseUrl?: string) {
           pull_number: context.number,
           commit_id: context.headSha,
           event: "COMMENT",
-          comments: comments.map((comment) => ({
-            path: comment.path,
-            line: comment.line,
-            side: comment.side,
-            body: comment.body,
-          })),
+          comments: [...comments],
         });
       } catch (error) {
-        throw wrapGitHubError(
-          `Failed to post review comments on PR #${String(context.number)}`,
-          error,
-        );
+        throw wrapGitHubError(`Failed to post review comments on PR #${String(context.number)}`, error);
       }
     },
   };

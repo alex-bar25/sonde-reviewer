@@ -26,24 +26,16 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
   core.setSecret(githubToken);
   core.setSecret(apiKey);
 
-  const parsedPayload = pullRequestPayloadSchema.safeParse(
-    github.context.payload,
-  );
+  const parsedPayload = pullRequestPayloadSchema.safeParse(github.context.payload);
   if (!parsedPayload.success) {
-    throw new ConfigError(
-      "Sonde action must be triggered by a pull_request event.",
-    );
+    throw new ConfigError("Sonde action must be triggered by a pull_request event.");
   }
 
   const { owner, repo } = github.context.repo;
   const pullNumber = parsedPayload.data.pull_request.number;
 
   const githubClient = createGitHubClient(githubToken);
-  const { context, files } = await githubClient.fetchPullRequest(
-    owner,
-    repo,
-    pullNumber,
-  );
+  const { context, files } = await githubClient.fetchPullRequest(owner, repo, pullNumber);
 
   if (context.isDraft) {
     core.info(`Skipping draft pull request #${String(pullNumber)}.`);
@@ -87,8 +79,7 @@ function isExecutedDirectly(): boolean {
 
 if (isExecutedDirectly()) {
   runAction().catch((error: unknown) => {
-    const message =
-      error instanceof Error ? error.message : "Unknown Sonde action error";
+    const message = error instanceof Error ? error.message : "Unknown Sonde action error";
     core.setFailed(message);
   });
 }

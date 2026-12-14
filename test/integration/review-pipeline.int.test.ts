@@ -39,39 +39,29 @@ describe("minimal review pipeline integration", () => {
     let postedBody: unknown = null;
 
     server.use(
-      http.get(
-        "https://api.github.com/repos/acme/sonde/pulls/42",
-        ({ request }) => {
-          const accept = request.headers.get("accept") ?? "";
-          if (accept.includes("diff")) {
-            return new HttpResponse(SAMPLE_DIFF, {
-              status: 200,
-              headers: { "content-type": "text/plain" },
-            });
-          }
-          return HttpResponse.json({
-            title: "Loosen admin check",
-            body: "Checks role substring",
-            draft: false,
-            head: { sha: "abc123def456" },
+      http.get("https://api.github.com/repos/acme/sonde/pulls/42", ({ request }) => {
+        const accept = request.headers.get("accept") ?? "";
+        if (accept.includes("diff")) {
+          return new HttpResponse(SAMPLE_DIFF, {
+            status: 200,
+            headers: { "content-type": "text/plain" },
           });
-        },
-      ),
-      http.post(
-        "https://api.github.com/repos/acme/sonde/pulls/42/reviews",
-        async ({ request }) => {
-          postedBody = await request.json();
-          return HttpResponse.json({ id: 99 }, { status: 200 });
-        },
-      ),
+        }
+        return HttpResponse.json({
+          title: "Loosen admin check",
+          body: "Checks role substring",
+          draft: false,
+          head: { sha: "abc123def456" },
+        });
+      }),
+      http.post("https://api.github.com/repos/acme/sonde/pulls/42/reviews", async ({ request }) => {
+        postedBody = await request.json();
+        return HttpResponse.json({ id: 99 }, { status: 200 });
+      }),
     );
 
     const githubClient = createGitHubClient("ghs_fake_token");
-    const { context, files } = await githubClient.fetchPullRequest(
-      "acme",
-      "sonde",
-      42,
-    );
+    const { context, files } = await githubClient.fetchPullRequest("acme", "sonde", 42);
 
     const provider = new FakeLlmProvider([
       {
@@ -138,36 +128,26 @@ describe("minimal review pipeline integration", () => {
     let reviewPosted = false;
 
     server.use(
-      http.get(
-        "https://api.github.com/repos/acme/sonde/pulls/7",
-        ({ request }) => {
-          const accept = request.headers.get("accept") ?? "";
-          if (accept.includes("diff")) {
-            return new HttpResponse("", { status: 200 });
-          }
-          return HttpResponse.json({
-            title: "Empty diff",
-            body: null,
-            draft: false,
-            head: { sha: "000111" },
-          });
-        },
-      ),
-      http.post(
-        "https://api.github.com/repos/acme/sonde/pulls/7/reviews",
-        () => {
-          reviewPosted = true;
-          return HttpResponse.json({ id: 1 }, { status: 200 });
-        },
-      ),
+      http.get("https://api.github.com/repos/acme/sonde/pulls/7", ({ request }) => {
+        const accept = request.headers.get("accept") ?? "";
+        if (accept.includes("diff")) {
+          return new HttpResponse("", { status: 200 });
+        }
+        return HttpResponse.json({
+          title: "Empty diff",
+          body: null,
+          draft: false,
+          head: { sha: "000111" },
+        });
+      }),
+      http.post("https://api.github.com/repos/acme/sonde/pulls/7/reviews", () => {
+        reviewPosted = true;
+        return HttpResponse.json({ id: 1 }, { status: 200 });
+      }),
     );
 
     const githubClient = createGitHubClient("ghs_fake_token");
-    const { context, files } = await githubClient.fetchPullRequest(
-      "acme",
-      "sonde",
-      7,
-    );
+    const { context, files } = await githubClient.fetchPullRequest("acme", "sonde", 7);
 
     const provider = new FakeLlmProvider([]);
     const systemPrompt = await loadPrompt("reviewer");
@@ -191,25 +171,18 @@ describe("minimal review pipeline integration", () => {
   it("throws GitHubError with HTTP status when GitHub rejects the request", async () => {
     server.use(
       http.get("https://api.github.com/repos/acme/sonde/pulls/99", () => {
-        return HttpResponse.json(
-          { message: "Resource not accessible by integration" },
-          { status: 403 },
-        );
+        return HttpResponse.json({ message: "Resource not accessible by integration" }, { status: 403 });
       }),
     );
 
     const githubClient = createGitHubClient("ghs_bad_token");
 
-    await expect(
-      githubClient.fetchPullRequest("acme", "sonde", 99),
-    ).rejects.toMatchObject({
+    await expect(githubClient.fetchPullRequest("acme", "sonde", 99)).rejects.toMatchObject({
       name: "GitHubError",
       code: "GITHUB_ERROR",
       status: 403,
     });
 
-    await expect(
-      githubClient.fetchPullRequest("acme", "sonde", 99),
-    ).rejects.toBeInstanceOf(GitHubError);
+    await expect(githubClient.fetchPullRequest("acme", "sonde", 99)).rejects.toBeInstanceOf(GitHubError);
   });
 });

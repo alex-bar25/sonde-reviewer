@@ -61,7 +61,3 @@ export interface TokenUsage {
   readonly inputTokens: number;
   readonly outputTokens: number;
 }
-
-export type Result<T, E> =
-  | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error: E };
