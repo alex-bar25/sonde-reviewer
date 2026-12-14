@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 import { ConfigError } from "../core/errors.js";
 import { createAiSdkProvider } from "./ai-sdk-adapter.js";
 
@@ -73,5 +74,27 @@ describe("createAiSdkProvider", () => {
         baseUrl: "not-a-url",
       }),
     ).toThrow(ConfigError);
+  });
+
+  it("rethrows AbortError instead of wrapping in ProviderError when AbortSignal is aborted", async () => {
+    const provider = createAiSdkProvider({
+      provider: "openai",
+      model: "test-model",
+      apiKey: "test-key",
+    });
+
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(
+      provider.generateObject(
+        {
+          system: "sys",
+          prompt: "user",
+          schema: z.object({ ok: z.boolean() }),
+        },
+        controller.signal,
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
   });
 });

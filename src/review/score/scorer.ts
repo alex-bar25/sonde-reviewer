@@ -7,10 +7,14 @@ export interface ScoringSignals {
   readonly feedbackAdjustment: number;
 }
 
+export interface CandidateFinding {
+  readonly finding: Finding;
+  readonly signals?: Partial<ScoringSignals>;
+}
+
 export interface ScoreFindingsInput {
   readonly review: ReviewInput;
-  readonly findings: readonly Finding[];
-  readonly signals?: readonly Partial<ScoringSignals>[];
+  readonly candidates: readonly CandidateFinding[];
   readonly signal?: AbortSignal;
 }
 

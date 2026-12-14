@@ -34,22 +34,21 @@ const SAMPLE_REVIEW: ReviewInput = {
   ],
 };
 
-const SAMPLE_FINDINGS: readonly Finding[] = [
-  {
-    file: "src/users.ts",
-    line: 2,
-    severity: "critical",
-    title: "SQL injection",
-    body: "Use parameterized query.",
-  },
-  {
-    file: "src/users.ts",
-    line: 1,
-    severity: "low",
-    title: "Context line nit",
-    body: "Rename function.",
-  },
-];
+const FIRST_FINDING: Finding = {
+  file: "src/users.ts",
+  line: 2,
+  severity: "critical",
+  title: "SQL injection",
+  body: "Use parameterized query.",
+};
+
+const SECOND_FINDING: Finding = {
+  file: "src/users.ts",
+  line: 1,
+  severity: "low",
+  title: "Context line nit",
+  body: "Rename function.",
+};
 
 describe("createJudgeScorer", () => {
   it("scores findings in a fresh judge context and applies deterministic signals", async () => {
@@ -71,19 +70,21 @@ describe("createJudgeScorer", () => {
     const scorer = createJudgeScorer({ provider, systemPrompt });
     const output = await scorer.score({
       review: SAMPLE_REVIEW,
-      findings: SAMPLE_FINDINGS,
-      signals: [{ corroboratedByStaticTool: true }, {}],
+      candidates: [
+        { finding: FIRST_FINDING, signals: { corroboratedByStaticTool: true } },
+        { finding: SECOND_FINDING },
+      ],
     });
 
     expect(output.usage).toEqual({ inputTokens: 180, outputTokens: 45 });
     expect(output.findings).toEqual([
       {
-        ...SAMPLE_FINDINGS[0],
+        ...FIRST_FINDING,
         confidence: 100,
         judgeReason: "Direct interpolation into SQL query.",
       },
       {
-        ...SAMPLE_FINDINGS[1],
+        ...SECOND_FINDING,
         confidence: 25,
         judgeReason: "Style nit on untouched signature.",
       },
@@ -98,7 +99,7 @@ describe("createJudgeScorer", () => {
     const provider = new FakeLlmProvider([]);
     const scorer = createJudgeScorer({ provider, systemPrompt: "Judge prompt" });
 
-    const output = await scorer.score({ review: SAMPLE_REVIEW, findings: [] });
+    const output = await scorer.score({ review: SAMPLE_REVIEW, candidates: [] });
 
     expect(output).toEqual({
       findings: [],
@@ -121,7 +122,10 @@ describe("createJudgeScorer", () => {
     ]);
 
     const scorer = createJudgeScorer({ provider, systemPrompt: "Judge prompt" });
-    const output = await scorer.score({ review: SAMPLE_REVIEW, findings: SAMPLE_FINDINGS });
+    const output = await scorer.score({
+      review: SAMPLE_REVIEW,
+      candidates: [{ finding: FIRST_FINDING }, { finding: SECOND_FINDING }],
+    });
 
     expect(output.findings[0]?.confidence).toBe(90);
     expect(output.findings[1]?.confidence).toBe(0);
@@ -137,7 +141,7 @@ describe("createJudgeScorer", () => {
     await expect(
       scorer.score({
         review: SAMPLE_REVIEW,
-        findings: SAMPLE_FINDINGS,
+        candidates: [{ finding: FIRST_FINDING }, { finding: SECOND_FINDING }],
         signal: controller.signal,
       }),
     ).rejects.toMatchObject({ name: "AbortError" });

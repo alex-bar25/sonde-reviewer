@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ReviewInput } from "../core/types.js";
-import { buildReviewUserPrompt, loadPrompt } from "./prompt.js";
+import { buildReviewUserPrompt, loadAgentPrompts, loadPrompt } from "./prompt.js";
 
 describe("buildReviewUserPrompt", () => {
   it("wraps PR title, description, and numbered diff lines in untrusted data tags", () => {
@@ -78,10 +78,12 @@ describe("buildReviewUserPrompt", () => {
   });
 });
 
-describe("loadPrompt", () => {
-  it("loads the versioned reviewer and judge markdown prompts from prompts/", async () => {
-    const [reviewer, judge] = await Promise.all([loadPrompt("reviewer"), loadPrompt("judge")]);
-    expect(reviewer).toContain("<untrusted_pr_data>");
+describe("loadPrompt and loadAgentPrompts", () => {
+  it("loads the versioned specialized agent and judge markdown prompts from prompts/", async () => {
+    const [agents, judge] = await Promise.all([loadAgentPrompts(), loadPrompt("judge")]);
+    expect(agents.frontend).toContain("<untrusted_pr_data>");
+    expect(agents.backend).toContain("<untrusted_pr_data>");
+    expect(agents.security).toContain("<untrusted_pr_data>");
     expect(judge).toContain("<untrusted_pr_data>");
     expect(judge).toContain("<candidate_findings>");
   });

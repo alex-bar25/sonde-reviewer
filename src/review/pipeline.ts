@@ -1,7 +1,8 @@
 import { collectDiffRightLines } from "../core/diff.js";
 import type { ReviewInput, ScoredFinding, TokenUsage } from "../core/types.js";
 import type { LlmProvider } from "../llm/provider.js";
-import { runReviewAgent } from "./agent.js";
+import { runCoordinator, type AgentFailure } from "./agents/coordinator.js";
+import type { AgentPrompts, RoutingRules } from "./agents/router.js";
 import { filterAndCapFindings } from "./score/confidence.js";
 import { createJudgeScorer } from "./score/judge.js";
 import type { Scorer } from "./score/scorer.js";
@@ -14,8 +15,9 @@ export interface ReviewPipelineInput {
   readonly judgeProvider?: LlmProvider;
   readonly scorer?: Scorer;
   readonly review: ReviewInput;
-  readonly reviewerPrompt: string;
+  readonly agentPrompts: AgentPrompts;
   readonly judgePrompt: string;
+  readonly routing?: RoutingRules;
   readonly minConfidence?: number;
   readonly maxComments?: number;
   readonly signal?: AbortSignal;
@@ -25,26 +27,29 @@ export interface ReviewPipelineOutput {
   readonly findings: readonly ScoredFinding[];
   readonly scoredFindings: readonly ScoredFinding[];
   readonly usage: TokenUsage;
+  readonly agentFailures: readonly AgentFailure[];
 }
 
 export async function reviewPullRequest(input: ReviewPipelineInput): Promise<ReviewPipelineOutput> {
-  const agentResult = await runReviewAgent({
+  const coordinated = await runCoordinator({
     provider: input.provider,
     review: input.review,
-    systemPrompt: input.reviewerPrompt,
+    agentPrompts: input.agentPrompts,
+    ...(input.routing !== undefined ? { routing: input.routing } : {}),
     ...(input.signal !== undefined ? { signal: input.signal } : {}),
   });
 
   const validLinesByFile = collectDiffRightLines(input.review.files);
-  const inDiffFindings = agentResult.findings.filter(
-    (finding) => validLinesByFile.get(finding.file)?.has(finding.line) ?? false,
+  const inDiffCandidates = coordinated.candidates.filter(
+    ({ finding }) => validLinesByFile.get(finding.file)?.has(finding.line) ?? false,
   );
 
-  if (inDiffFindings.length === 0) {
+  if (inDiffCandidates.length === 0) {
     return {
       findings: [],
       scoredFindings: [],
-      usage: agentResult.usage,
+      usage: coordinated.usage,
+      agentFailures: coordinated.failures,
     };
   }
 
@@ -57,7 +62,7 @@ export async function reviewPullRequest(input: ReviewPipelineInput): Promise<Rev
 
   const scoredResult = await scorer.score({
     review: input.review,
-    findings: inDiffFindings,
+    candidates: inDiffCandidates,
     ...(input.signal !== undefined ? { signal: input.signal } : {}),
   });
 
@@ -70,8 +75,9 @@ export async function reviewPullRequest(input: ReviewPipelineInput): Promise<Rev
     findings: keptFindings,
     scoredFindings: scoredResult.findings,
     usage: {
-      inputTokens: agentResult.usage.inputTokens + scoredResult.usage.inputTokens,
-      outputTokens: agentResult.usage.outputTokens + scoredResult.usage.outputTokens,
+      inputTokens: coordinated.usage.inputTokens + scoredResult.usage.inputTokens,
+      outputTokens: coordinated.usage.outputTokens + scoredResult.usage.outputTokens,
     },
+    agentFailures: coordinated.failures,
   };
 }

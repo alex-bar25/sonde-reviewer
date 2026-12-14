@@ -1,12 +1,5 @@
-import type { ScoredFinding, Severity } from "../../core/types.js";
+import { SEVERITY_RANK, type ScoredFinding } from "../../core/types.js";
 import type { ScoringSignals } from "./scorer.js";
-
-const SEVERITY_RANK: Readonly<Record<Severity, number>> = {
-  critical: 4,
-  high: 3,
-  medium: 2,
-  low: 1,
-};
 
 function clamp(value: number, min: number, max: number): number {
   if (Number.isNaN(value)) {

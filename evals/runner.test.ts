@@ -4,8 +4,15 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { ConfigError } from "../src/core/errors.js";
 import { anchorFindings } from "../src/github/anchor.js";
+import type { AgentPrompts } from "../src/review/agents/router.js";
 import { FakeLlmProvider } from "../test/helpers/fake-llm-provider.js";
 import { loadEvalFixtures, runEvalSuite } from "./runner.js";
+
+const TEST_AGENT_PROMPTS: AgentPrompts = {
+  frontend: "Test frontend prompt",
+  backend: "Test backend prompt",
+  security: "Test security prompt",
+};
 
 describe("loadEvalFixtures", () => {
   it("loads all committed fixtures and verifies every expected finding anchors in its diff", async () => {
@@ -52,7 +59,7 @@ describe("loadEvalFixtures", () => {
 });
 
 describe("runEvalSuite", () => {
-  it("runs fixtures through reviewer, judge, thresholding, and anchoring and aggregates metrics", async () => {
+  it("runs fixtures through specialized agents, judge, thresholding, and anchoring and aggregates metrics", async () => {
     const fixtures = await loadEvalFixtures();
     const firstBug = fixtures.find((fixture) => fixture.id === "01-sql-injection");
     const cleanCase = fixtures.find((fixture) => fixture.id === "05-clean-refactor");
@@ -87,7 +94,7 @@ describe("runEvalSuite", () => {
               line: 999,
               severity: "low",
               title: "Hallucinated out-of-diff line",
-              body: "Should be dropped by anchorFindings.",
+              body: "Dropped before judging.",
             },
           ],
         },
@@ -97,7 +104,19 @@ describe("runEvalSuite", () => {
       {
         kind: "output",
         value: { findings: [] },
+        inputTokens: 100,
+        outputTokens: 15,
+      },
+      {
+        kind: "output",
+        value: { findings: [] },
         inputTokens: 150,
+        outputTokens: 10,
+      },
+      {
+        kind: "output",
+        value: { findings: [] },
+        inputTokens: 140,
         outputTokens: 10,
       },
     ]);
@@ -109,7 +128,6 @@ describe("runEvalSuite", () => {
           verdicts: [
             { index: 0, score: 95, reason: "Confirmed SQL injection." },
             { index: 1, score: 30, reason: "False positive nit." },
-            { index: 2, score: 90, reason: "Out of diff anyway." },
           ],
         },
         inputTokens: 120,
@@ -121,7 +139,7 @@ describe("runEvalSuite", () => {
       provider: reviewerProvider,
       judgeProvider,
       fixtures: [firstBug, cleanCase],
-      reviewerPrompt: "Test reviewer prompt",
+      agentPrompts: TEST_AGENT_PROMPTS,
       judgePrompt: "Test judge prompt",
       minConfidence: 70,
     });
@@ -136,7 +154,7 @@ describe("runEvalSuite", () => {
       recall: 1,
       f1: 1,
     });
-    expect(report.totalUsage).toEqual({ inputTokens: 470, outputTokens: 90 });
+    expect(report.totalUsage).toEqual({ inputTokens: 710, outputTokens: 115 });
   });
 
   it("stops immediately when AbortSignal is already aborted", async () => {
@@ -155,7 +173,7 @@ describe("runEvalSuite", () => {
       runEvalSuite({
         provider,
         fixtures: [first],
-        reviewerPrompt: "Reviewer",
+        agentPrompts: TEST_AGENT_PROMPTS,
         judgePrompt: "Judge",
         signal: controller.signal,
       }),

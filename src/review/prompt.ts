@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { DiffFile, DiffLine, ReviewInput } from "../core/types.js";
+import type { AgentPrompts } from "./agents/router.js";
 
 function formatDiffLine(line: DiffLine): string {
   if (line.type === "del") {
@@ -53,4 +54,13 @@ export function loadPrompt(name: string, promptsDir?: string): Promise<string> {
   ];
   const filePath = candidates.find(existsSync) ?? candidates[0] ?? path.resolve("prompts", `${name}.md`);
   return readFile(filePath, "utf8");
+}
+
+export async function loadAgentPrompts(promptsDir?: string): Promise<AgentPrompts> {
+  const [frontend, backend, security] = await Promise.all([
+    loadPrompt("frontend", promptsDir),
+    loadPrompt("backend", promptsDir),
+    loadPrompt("security", promptsDir),
+  ]);
+  return { frontend, backend, security };
 }
