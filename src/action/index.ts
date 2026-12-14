@@ -74,10 +74,17 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
     },
     agentPrompts,
     judgePrompt,
+    staticAnalysis: { cwd: process.cwd() },
     minConfidence: parsedThresholds.data.minConfidence,
     maxComments: parsedThresholds.data.maxComments,
     ...(signal !== undefined ? { signal } : {}),
   });
+
+  for (const report of reviewResult.staticToolReports) {
+    if (report.status !== "ok" && report.note !== undefined) {
+      core.info(`Static tool "${report.tool}" (${report.status}): ${report.note}`);
+    }
+  }
 
   for (const failure of reviewResult.agentFailures) {
     const detail = failure.error instanceof Error ? failure.error.message : "Unknown agent error";

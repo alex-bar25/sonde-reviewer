@@ -7,7 +7,7 @@ V1 includes items 1 through 21, built in order so each step produces working, te
 3. [x] Eval harness with initial PR fixtures
 4. [x] Adversarial judge pass, deterministic confidence scoring, and threshold filtering
 5. [x] Specialized agents and path routing
-6. [ ] Security: Semgrep and gitleaks integration
+6. [x] Security: Semgrep and gitleaks integration
 7. [ ] Repo convention extraction
 8. [ ] Codebase context graph: symbols, imports, callers/callees, retrieval beyond the diff
 9. [ ] Rendering: summary comment, severity badges, snapshot tests

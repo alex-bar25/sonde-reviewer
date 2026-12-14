@@ -12,7 +12,7 @@ export interface RoutingRules {
 
 const DEFAULT_SECRET_PATTERNS = ["**/.env", "**/.env.*", "**/*.pem", "**/*.key"];
 const ALLOWED_ENV_TEMPLATES = ["**/.env.example", "**/.env.sample"];
-const isSecretFile = picomatch(DEFAULT_SECRET_PATTERNS, { dot: true, ignore: ALLOWED_ENV_TEMPLATES });
+export const isSecretFile = picomatch(DEFAULT_SECRET_PATTERNS, { dot: true, ignore: ALLOWED_ENV_TEMPLATES });
 
 const DEFAULT_IGNORE_PATTERNS = [
   "**/pnpm-lock.yaml",

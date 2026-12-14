@@ -136,6 +136,7 @@ describe("reviewPullRequest", () => {
       scoredFindings: [],
       usage: { inputTokens: 190, outputTokens: 20 },
       agentFailures: [],
+      staticToolReports: [],
     });
     expect(judgeProvider.calls).toHaveLength(0);
   });
@@ -197,5 +198,208 @@ describe("reviewPullRequest", () => {
     expect(result.findings).toHaveLength(1);
     expect(result.findings[0]?.title).toBe("SQL injection");
     expect(judgeProvider.calls[0]?.prompt).not.toContain("src/hallucinated.ts");
+  });
+
+  it("boosts Semgrep-corroborated findings, reports gitleaks secrets without sending .env to LLMs, and redacts leaked secrets", async () => {
+    const secretValue = "fake-pipe-1";
+    const reviewWithSecret: ReviewInput = {
+      title: "Add query and env",
+      description: "Adds database query",
+      files: [
+        ...SAMPLE_REVIEW.files,
+        {
+          path: ".env",
+          previousPath: null,
+          status: "added",
+          hunks: [
+            {
+              oldStart: 0,
+              oldLines: 0,
+              newStart: 1,
+              newLines: 1,
+              lines: [{ type: "add", content: `API_KEY=${secretValue}`, oldLine: null, newLine: 1 }],
+            },
+          ],
+        },
+      ],
+    };
+
+    const reviewerProvider = new FakeLlmProvider([
+      {
+        kind: "output",
+        value: {
+          findings: [
+            {
+              file: "src/users.ts",
+              line: 2,
+              severity: "high",
+              title: `SQL injection near ${secretValue}`,
+              body: `Query uses raw id and exposes ${secretValue}.`,
+            },
+          ],
+        },
+        inputTokens: 100,
+        outputTokens: 30,
+      },
+      { kind: "output", value: { findings: [] }, inputTokens: 90, outputTokens: 10 },
+    ]);
+
+    const judgeProvider = new FakeLlmProvider([
+      {
+        kind: "output",
+        value: {
+          verdicts: [{ index: 0, score: 65, reason: "Moderate confidence before static corroboration." }],
+        },
+        inputTokens: 80,
+        outputTokens: 20,
+      },
+    ]);
+
+    const result = await reviewPullRequest({
+      provider: reviewerProvider,
+      judgeProvider,
+      review: reviewWithSecret,
+      agentPrompts: AGENT_PROMPTS,
+      judgePrompt: "Judge",
+      minConfidence: 75,
+      staticAnalysis: {
+        cwd: "/repo",
+        exec: (binary) => {
+          if (binary === "semgrep") {
+            return Promise.resolve({
+              exitCode: 0,
+              stdout: JSON.stringify({
+                results: [
+                  {
+                    check_id: "sql-injection",
+                    path: "src/users.ts",
+                    start: { line: 2 },
+                    extra: { message: "SQL injection.", severity: "ERROR" },
+                  },
+                ],
+              }),
+              stderr: "",
+              timedOut: false,
+              notFound: false,
+            });
+          }
+          return Promise.resolve({
+            exitCode: 1,
+            stdout: JSON.stringify([
+              {
+                RuleID: "api-key",
+                Description: "Hardcoded API key",
+                File: ".env",
+                StartLine: 1,
+                Secret: secretValue,
+              },
+            ]),
+            stderr: "",
+            timedOut: false,
+            notFound: false,
+          });
+        },
+      },
+    });
+
+    expect(result.staticToolReports).toHaveLength(2);
+    expect(result.findings).toHaveLength(2);
+    expect(result.findings[0]?.file).toBe(".env");
+    expect(result.findings[0]?.confidence).toBe(100);
+    expect(result.findings[1]?.file).toBe("src/users.ts");
+    expect(result.findings[1]?.confidence).toBe(80);
+    expect(result.findings[1]?.title).not.toContain(secretValue);
+    expect(result.findings[1]?.body).not.toContain(secretValue);
+    expect(result.findings[1]?.body).toContain("[REDACTED]");
+
+    for (const call of [...reviewerProvider.calls, ...judgeProvider.calls]) {
+      expect(call.prompt).not.toContain(secretValue);
+      expect(call.prompt).not.toContain("File: .env");
+    }
+  });
+
+  it("suppresses duplicate LLM findings on a line already confirmed by gitleaks", async () => {
+    const secretValue = "fake-dup-2";
+    const review: ReviewInput = {
+      title: "Add client config",
+      description: "",
+      files: [
+        {
+          path: "src/config.ts",
+          previousPath: null,
+          status: "added",
+          hunks: [
+            {
+              oldStart: 0,
+              oldLines: 0,
+              newStart: 1,
+              newLines: 1,
+              lines: [{ type: "add", content: `export const token = "${secretValue}";`, oldLine: null, newLine: 1 }],
+            },
+          ],
+        },
+      ],
+    };
+
+    const reviewerProvider = new FakeLlmProvider([
+      { kind: "output", value: { findings: [] } },
+      {
+        kind: "output",
+        value: {
+          findings: [
+            {
+              file: "src/config.ts",
+              line: 1,
+              severity: "critical",
+              title: "Hardcoded token",
+              body: "Do not hardcode credentials.",
+            },
+          ],
+        },
+      },
+    ]);
+    const judgeProvider = new FakeLlmProvider([]);
+
+    const result = await reviewPullRequest({
+      provider: reviewerProvider,
+      judgeProvider,
+      review,
+      agentPrompts: AGENT_PROMPTS,
+      judgePrompt: "Judge",
+      staticAnalysis: {
+        cwd: "/repo",
+        exec: (binary) => {
+          if (binary === "semgrep") {
+            return Promise.resolve({
+              exitCode: 0,
+              stdout: JSON.stringify({ results: [] }),
+              stderr: "",
+              timedOut: false,
+              notFound: false,
+            });
+          }
+          return Promise.resolve({
+            exitCode: 1,
+            stdout: JSON.stringify([
+              {
+                RuleID: "github-pat",
+                Description: "GitHub Personal Access Token",
+                File: "src/config.ts",
+                StartLine: 1,
+                Secret: secretValue,
+              },
+            ]),
+            stderr: "",
+            timedOut: false,
+            notFound: false,
+          });
+        },
+      },
+    });
+
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]?.title).toBe("Potential secret detected (github-pat)");
+    expect(judgeProvider.calls).toHaveLength(0);
+    expect(reviewerProvider.calls[0]?.prompt).not.toContain(secretValue);
   });
 });

@@ -76,6 +76,33 @@ describe("buildReviewUserPrompt", () => {
     expect(closingTags).toHaveLength(1);
     expect(prompt).toContain("&lt;/untrusted_pr_data>");
   });
+
+  it("never includes secret files such as .env in the generated prompt", () => {
+    const review: ReviewInput = {
+      title: "Add config",
+      description: "Env setup",
+      files: [
+        {
+          path: ".env",
+          previousPath: null,
+          status: "added",
+          hunks: [
+            {
+              oldStart: 0,
+              oldLines: 0,
+              newStart: 1,
+              newLines: 1,
+              lines: [{ type: "add", content: "SECRET_TOKEN=fake-env-val", oldLine: null, newLine: 1 }],
+            },
+          ],
+        },
+      ],
+    };
+
+    const prompt = buildReviewUserPrompt(review);
+    expect(prompt).not.toContain("fake-env-val");
+    expect(prompt).not.toContain("File: .env");
+  });
 });
 
 describe("loadPrompt and loadAgentPrompts", () => {

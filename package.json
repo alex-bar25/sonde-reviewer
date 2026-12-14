@@ -19,6 +19,9 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:integration": "vitest run --project integration",
+    "test:e2e": "vitest run --project e2e",
     "test:coverage": "vitest run --coverage",
     "build": "node scripts/build.mjs"
   },
@@ -50,6 +53,7 @@
     "@ai-sdk/openai": "^4.0.134",
     "@ai-sdk/openai-compatible": "^3.0.105",
     "ai": "^7.1.5",
+    "execa": "^10.2.1",
     "octokit": "^5.0.7",
     "parse-diff": "^0.14.0",
     "picomatch": "^4.0.7",
