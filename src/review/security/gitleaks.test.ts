@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import { parseGitleaksOutput, runGitleaks } from "./gitleaks.js";
+
+describe("parseGitleaksOutput", () => {
+  it("parses gitleaks JSON findings as critical and never leaks raw secret values in title or body", () => {
+    const rawSecret = "fake-pat-1";
+    const raw = JSON.stringify([
+      {
+        RuleID: "github-pat",
+        Description: "GitHub Personal Access Token",
+        File: "/repo/src/config.ts",
+        StartLine: 9,
+        Secret: rawSecret,
+        Match: `token = "${rawSecret}"`,
+      },
+    ]);
+
+    const parsed = parseGitleaksOutput(raw, "/repo");
+
+    expect(parsed.findings).toEqual([
+      {
+        tool: "gitleaks",
+        ruleId: "github-pat",
+        finding: {
+          file: "src/config.ts",
+          line: 9,
+          severity: "critical",
+          title: "Potential secret detected (github-pat)",
+          body: "GitHub Personal Access Token. Remove this secret from the diff and rotate the exposed credential.",
+        },
+      },
+    ]);
+    expect(parsed.findings[0]?.finding.title).not.toContain(rawSecret);
+    expect(parsed.findings[0]?.finding.body).not.toContain(rawSecret);
+    expect(parsed.detectedSecrets).toEqual([rawSecret]);
+  });
+
+  it("returns empty findings for blank or null gitleaks output", () => {
+    expect(parseGitleaksOutput("")).toEqual({ findings: [], detectedSecrets: [] });
+    expect(parseGitleaksOutput("null")).toEqual({ findings: [], detectedSecrets: [] });
+    expect(parseGitleaksOutput("[]")).toEqual({ findings: [], detectedSecrets: [] });
+  });
+});
+
+describe("runGitleaks", () => {
+  it("degrades gracefully when the gitleaks binary is missing on PATH", async () => {
+    const result = await runGitleaks({
+      cwd: process.cwd(),
+      binary: "sonde-nonexistent-gitleaks-binary-xyz",
+    });
+
+    expect(result.tool).toBe("gitleaks");
+    expect(result.status).toBe("unavailable");
+    expect(result.findings).toEqual([]);
+    expect(result.detectedSecrets).toEqual([]);
+  });
+
+  it("treats exit code 1 with valid JSON report as findings detected without --redact so secrets can be scrubbed in memory", async () => {
+    let capturedArgs: readonly string[] = [];
+    const result = await runGitleaks({
+      cwd: "/repo",
+      exec: (_binary, args) => {
+        capturedArgs = args;
+        return Promise.resolve({
+          exitCode: 1,
+          stdout: JSON.stringify([
+            {
+              RuleID: "aws-access-token",
+              Description: "AWS Access Key",
+              File: ".env",
+              StartLine: 2,
+              Secret: "fake-key-2",
+            },
+          ]),
+          stderr: "",
+          timedOut: false,
+          notFound: false,
+        });
+      },
+    });
+
+    expect(capturedArgs).not.toContain("--redact");
+    expect(result.status).toBe("ok");
+    expect(result.findings).toHaveLength(1);
+    expect(result.findings[0]?.finding.file).toBe(".env");
+    expect(result.detectedSecrets).toEqual(["fake-key-2"]);
+  });
+
+  it("never leaks raw stdout content in error notes when gitleaks JSON parsing fails", async () => {
+    const rawSecret = "fake-val-3";
+    const result = await runGitleaks({
+      cwd: "/repo",
+      exec: () =>
+        Promise.resolve({
+          exitCode: 1,
+          stdout: `malformed ${rawSecret}`,
+          stderr: "",
+          timedOut: false,
+          notFound: false,
+        }),
+    });
+
+    expect(result.status).toBe("error");
+    expect(result.note).toBe("Failed to parse gitleaks JSON output");
+    expect(result.note).not.toContain(rawSecret);
+  });
+});

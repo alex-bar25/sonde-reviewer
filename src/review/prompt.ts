@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { DiffFile, DiffLine, ReviewInput } from "../core/types.js";
-import type { AgentPrompts } from "./agents/router.js";
+import { isSecretFile, type AgentPrompts } from "./agents/router.js";
 
 function formatDiffLine(line: DiffLine): string {
   if (line.type === "del") {
@@ -37,7 +37,9 @@ export function buildReviewUserPrompt(review: ReviewInput): string {
   const sections = [
     `Title: ${review.title}`,
     review.description.length > 0 ? `Description:\n${review.description}` : "Description: (empty)",
-    ...review.files.filter((file) => file.hunks.length > 0 && file.status !== "deleted").map(formatDiffFile),
+    ...review.files
+      .filter((file) => file.hunks.length > 0 && file.status !== "deleted" && !isSecretFile(file.path))
+      .map(formatDiffFile),
   ];
 
   return wrapPromptTag("untrusted_pr_data", sections.join("\n\n"));

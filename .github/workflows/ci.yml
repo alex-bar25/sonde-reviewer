@@ -13,30 +13,56 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
+  lint-typecheck:
+    name: Lint, format, typecheck, and audit
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
-        with:
-          version: 10
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
-        with:
-          node-version: 24
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm format:check
-      - run: pnpm typecheck
-      - run: pnpm test
-      - run: pnpm build
-      - name: Smoke test CLI
-        run: ./dist/cli.js
+      - uses: ./.github/actions/setup
+      - name: Lint
+        run: pnpm lint
+      - name: Check formatting
+        run: pnpm format:check
+      - name: Typecheck
+        run: pnpm typecheck
       - name: Audit dependencies
         run: pnpm audit --audit-level=high
 
+  unit-tests:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./.github/actions/setup
+      - name: Run unit tests with coverage
+        run: pnpm test:unit --coverage
+
+  integration-tests:
+    name: Integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./.github/actions/setup
+      - name: Run integration tests
+        run: pnpm test:integration
+
+  build-and-e2e:
+    name: Build and E2E tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./.github/actions/setup
+      - name: Build bundles
+        run: pnpm build
+      - name: Run E2E tests
+        run: pnpm test:e2e
+
   dependency-review:
+    name: Dependency review
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -48,6 +74,7 @@ jobs:
           deny-licenses: GPL-2.0, GPL-3.0, AGPL-3.0, LGPL-2.1, LGPL-3.0
 
   secrets:
+    name: Secret scan
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -64,4 +91,4 @@ jobs:
           curl -fsSL -o "/tmp/${archive}" "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${archive}"
           echo "${GITLEAKS_SHA256}  /tmp/${archive}" | sha256sum --check -
           tar -xzf "/tmp/${archive}" -C /tmp gitleaks
-          /tmp/gitleaks git --redact --no-banner
+          /tmp/gitleaks git --redact --no-banner --verbose
