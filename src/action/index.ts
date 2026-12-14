@@ -8,7 +8,7 @@ import { anchorFindings } from "../github/anchor.js";
 import { createGitHubClient } from "../github/client.js";
 import { createAiSdkProvider } from "../llm/ai-sdk-adapter.js";
 import { DEFAULT_MAX_COMMENTS, DEFAULT_MIN_CONFIDENCE, reviewPullRequest } from "../review/pipeline.js";
-import { loadPrompt } from "../review/prompt.js";
+import { loadAgentPrompts, loadPrompt } from "../review/prompt.js";
 
 const pullRequestPayloadSchema = z.object({
   pull_request: z.object({
@@ -64,7 +64,7 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
     ...(baseUrlInput.length > 0 ? { baseUrl: baseUrlInput } : {}),
   });
 
-  const [reviewerPrompt, judgePrompt] = await Promise.all([loadPrompt("reviewer"), loadPrompt("judge")]);
+  const [agentPrompts, judgePrompt] = await Promise.all([loadAgentPrompts(), loadPrompt("judge")]);
   const reviewResult = await reviewPullRequest({
     provider,
     review: {
@@ -72,12 +72,17 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
       description: context.description,
       files,
     },
-    reviewerPrompt,
+    agentPrompts,
     judgePrompt,
     minConfidence: parsedThresholds.data.minConfidence,
     maxComments: parsedThresholds.data.maxComments,
     ...(signal !== undefined ? { signal } : {}),
   });
+
+  for (const failure of reviewResult.agentFailures) {
+    const detail = failure.error instanceof Error ? failure.error.message : "Unknown agent error";
+    core.warning(`Specialized agent "${failure.role}" failed: ${detail}`);
+  }
 
   const comments = anchorFindings(files, reviewResult.findings);
   await githubClient.postInlineComments(context, comments);

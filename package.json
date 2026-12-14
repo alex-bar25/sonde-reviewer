@@ -30,6 +30,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.12",
+    "@types/picomatch": "^4.0.3",
     "@vitest/coverage-v8": "^5.1.2",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
@@ -51,6 +52,7 @@
     "ai": "^7.1.5",
     "octokit": "^5.0.7",
     "parse-diff": "^0.14.0",
+    "picomatch": "^4.0.7",
     "zod": "^4.6.7"
   }
 }

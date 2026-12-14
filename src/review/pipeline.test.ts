@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { FakeLlmProvider } from "../../test/helpers/fake-llm-provider.js";
 import type { ReviewInput } from "../core/types.js";
+import type { AgentPrompts } from "./agents/router.js";
 import { reviewPullRequest } from "./pipeline.js";
+
+const AGENT_PROMPTS: AgentPrompts = {
+  frontend: "Frontend prompt",
+  backend: "Backend prompt",
+  security: "Security prompt",
+};
 
 const SAMPLE_REVIEW: ReviewInput = {
   title: "Update query and logging",
@@ -34,7 +41,7 @@ const SAMPLE_REVIEW: ReviewInput = {
 };
 
 describe("reviewPullRequest", () => {
-  it("runs reviewer then adversarial judge, filters below threshold, and sums token usage", async () => {
+  it("runs routed agents, boosts agreeing findings in the judge pass, filters below threshold, and sums token usage", async () => {
     const reviewerProvider = new FakeLlmProvider([
       {
         kind: "output",
@@ -43,8 +50,8 @@ describe("reviewPullRequest", () => {
             {
               file: "src/users.ts",
               line: 2,
-              severity: "critical",
-              title: "SQL injection",
+              severity: "high",
+              title: "Unsanitized SQL query",
               body: "Use parameterized queries.",
             },
             {
@@ -59,6 +66,22 @@ describe("reviewPullRequest", () => {
         inputTokens: 200,
         outputTokens: 60,
       },
+      {
+        kind: "output",
+        value: {
+          findings: [
+            {
+              file: "src/users.ts",
+              line: 2,
+              severity: "critical",
+              title: "SQL injection",
+              body: "Interpolated id allows SQL injection.",
+            },
+          ],
+        },
+        inputTokens: 190,
+        outputTokens: 45,
+      },
     ]);
 
     const judgeProvider = new FakeLlmProvider([
@@ -66,7 +89,7 @@ describe("reviewPullRequest", () => {
         kind: "output",
         value: {
           verdicts: [
-            { index: 0, score: 92, reason: "Confirmed SQL injection." },
+            { index: 0, score: 85, reason: "Confirmed SQL injection." },
             { index: 1, score: 35, reason: "Low-signal style nit." },
           ],
         },
@@ -79,22 +102,24 @@ describe("reviewPullRequest", () => {
       provider: reviewerProvider,
       judgeProvider,
       review: SAMPLE_REVIEW,
-      reviewerPrompt: "Reviewer system prompt",
+      agentPrompts: AGENT_PROMPTS,
       judgePrompt: "Judge system prompt",
       minConfidence: 70,
       maxComments: 5,
     });
 
+    expect(result.agentFailures).toEqual([]);
     expect(result.scoredFindings).toHaveLength(2);
     expect(result.findings).toHaveLength(1);
     expect(result.findings[0]?.title).toBe("SQL injection");
-    expect(result.findings[0]?.confidence).toBe(92);
-    expect(result.usage).toEqual({ inputTokens: 380, outputTokens: 100 });
+    expect(result.findings[0]?.confidence).toBe(93);
+    expect(result.usage).toEqual({ inputTokens: 570, outputTokens: 145 });
   });
 
-  it("skips the judge pass when the reviewer returns zero findings", async () => {
+  it("skips the judge pass when all routed agents return zero findings", async () => {
     const reviewerProvider = new FakeLlmProvider([
       { kind: "output", value: { findings: [] }, inputTokens: 100, outputTokens: 10 },
+      { kind: "output", value: { findings: [] }, inputTokens: 90, outputTokens: 10 },
     ]);
     const judgeProvider = new FakeLlmProvider([]);
 
@@ -102,14 +127,15 @@ describe("reviewPullRequest", () => {
       provider: reviewerProvider,
       judgeProvider,
       review: SAMPLE_REVIEW,
-      reviewerPrompt: "Reviewer",
+      agentPrompts: AGENT_PROMPTS,
       judgePrompt: "Judge",
     });
 
     expect(result).toEqual({
       findings: [],
       scoredFindings: [],
-      usage: { inputTokens: 100, outputTokens: 10 },
+      usage: { inputTokens: 190, outputTokens: 20 },
+      agentFailures: [],
     });
     expect(judgeProvider.calls).toHaveLength(0);
   });
@@ -139,6 +165,12 @@ describe("reviewPullRequest", () => {
         inputTokens: 120,
         outputTokens: 30,
       },
+      {
+        kind: "output",
+        value: { findings: [] },
+        inputTokens: 110,
+        outputTokens: 10,
+      },
     ]);
 
     const judgeProvider = new FakeLlmProvider([
@@ -156,7 +188,7 @@ describe("reviewPullRequest", () => {
       provider: reviewerProvider,
       judgeProvider,
       review: SAMPLE_REVIEW,
-      reviewerPrompt: "Reviewer",
+      agentPrompts: AGENT_PROMPTS,
       judgePrompt: "Judge",
       minConfidence: 70,
       maxComments: 1,

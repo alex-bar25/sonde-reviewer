@@ -1,0 +1,68 @@
+import picomatch from "picomatch";
+import type { DiffFile } from "../../core/types.js";
+
+export const AGENT_ROLES = ["frontend", "backend", "security"] as const;
+export type AgentRole = (typeof AGENT_ROLES)[number];
+export type AgentPrompts = Readonly<Record<AgentRole, string>>;
+
+export interface RoutingRules {
+  readonly ignore?: readonly string[];
+  readonly agents?: Readonly<Partial<Record<AgentRole, readonly string[]>>>;
+}
+
+const DEFAULT_FRONTEND_PATTERNS = [
+  "**/*.{tsx,jsx,vue,svelte,css,scss,sass,less,html}",
+  "**/components/**",
+  "**/pages/**",
+  "**/ui/**",
+  "**/client/**",
+  "**/frontend/**",
+];
+
+const DEFAULT_SECURITY_PATTERNS = [
+  "**/*.{ts,tsx,js,jsx,mjs,cjs,py,go,rs,java,kt,rb,php,cs,sql,sh,bash,yml,yaml,toml}",
+  "**/Dockerfile*",
+  "**/*.dockerfile",
+];
+
+function compileMatcher(patterns: readonly string[]): (filePath: string) => boolean {
+  if (patterns.length === 0) {
+    return () => false;
+  }
+  return picomatch([...patterns], { dot: true });
+}
+
+function buildRoleMatchers(rules?: RoutingRules): Readonly<Record<AgentRole, (filePath: string) => boolean>> {
+  const customFrontend = rules?.agents?.frontend;
+  const customBackend = rules?.agents?.backend;
+  const customSecurity = rules?.agents?.security;
+
+  const isFrontend = compileMatcher(customFrontend ?? DEFAULT_FRONTEND_PATTERNS);
+  const isBackend =
+    customBackend !== undefined ? compileMatcher(customBackend) : (filePath: string) => !isFrontend(filePath);
+  const isSecurity = compileMatcher(customSecurity ?? DEFAULT_SECURITY_PATTERNS);
+
+  return {
+    frontend: isFrontend,
+    backend: isBackend,
+    security: isSecurity,
+  };
+}
+
+export function routeFilesToAgents(files: readonly DiffFile[], rules?: RoutingRules): Map<AgentRole, DiffFile[]> {
+  const isIgnored = compileMatcher(rules?.ignore ?? []);
+  const reviewableFiles = files.filter(
+    (file) => file.status !== "deleted" && file.hunks.length > 0 && !isIgnored(file.path),
+  );
+  const matchers = buildRoleMatchers(rules);
+  const routed = new Map<AgentRole, DiffFile[]>();
+
+  for (const role of AGENT_ROLES) {
+    const matched = reviewableFiles.filter((file) => matchers[role](file.path));
+    if (matched.length > 0) {
+      routed.set(role, matched);
+    }
+  }
+
+  return routed;
+}

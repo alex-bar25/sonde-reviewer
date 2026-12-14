@@ -3,6 +3,13 @@ import { z } from "zod";
 export const severitySchema = z.enum(["critical", "high", "medium", "low"]);
 export type Severity = z.infer<typeof severitySchema>;
 
+export const SEVERITY_RANK: Readonly<Record<Severity, number>> = {
+  critical: 4,
+  high: 3,
+  medium: 2,
+  low: 1,
+};
+
 export const findingSchema = z.object({
   file: z.string().min(1),
   line: z.number().int().positive(),
