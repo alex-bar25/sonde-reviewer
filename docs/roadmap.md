@@ -36,4 +36,4 @@ Known gaps found after step 6. Each names the step that should close it.
 - [ ] The Action does not install Semgrep or gitleaks, and GitHub-hosted runners do not ship them, so both report `unavailable`. Add pinned, checksum-verified setup or document it (step 21 at the latest).
 - [ ] `sonde eval` drops agent failures, so a failing agent silently lowers recall. Report failures per case (step 19).
 - [ ] `sonde eval` scores only findings that pass the threshold. Add precision and recall per threshold for calibration (step 19).
-- [ ] LLM requests have no per-request timeout, so a stalled API call can hang a review until the job times out. Four parallel local eval runs hung for over 20 minutes with no output. Add a request timeout (step 14).
+- [ ] LLM requests set no timeout of their own, so they rely on Node `fetch` defaults (300 s for headers and for the body) and 2 retries. One stalled call can hold a review for about 15 minutes. Add an explicit request timeout (step 14).
