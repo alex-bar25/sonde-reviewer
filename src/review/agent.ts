@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { findingSchema, type Finding, type ReviewInput, type TokenUsage } from "../core/types.js";
+import { EMPTY_USAGE, findingSchema, type Finding, type ReviewInput, type TokenUsage } from "../core/types.js";
 import type { LlmProvider } from "../llm/provider.js";
 import { buildReviewUserPrompt } from "./prompt.js";
 
@@ -7,7 +7,7 @@ const reviewResponseSchema = z.object({
   findings: z.array(findingSchema),
 });
 
-export interface ReviewAgentInput {
+interface ReviewAgentInput {
   readonly provider: LlmProvider;
   readonly review: ReviewInput;
   readonly systemPrompt: string;
@@ -24,7 +24,7 @@ export async function runReviewAgent(input: ReviewAgentInput): Promise<ReviewAge
   if (!hasReviewableHunks) {
     return {
       findings: [],
-      usage: { inputTokens: 0, outputTokens: 0 },
+      usage: EMPTY_USAGE,
     };
   }
 

@@ -1,4 +1,4 @@
-export class SondeError extends Error {
+class SondeError extends Error {
   readonly code: string;
 
   constructor(code: string, message: string, options?: ErrorOptions) {

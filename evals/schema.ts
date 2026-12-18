@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { DiffFile, TokenUsage } from "../src/core/types.js";
 
-export const expectedFindingSchema = z.object({
+const expectedFindingSchema = z.object({
   file: z.string().min(1),
   line: z.number().int().positive(),
   lineTolerance: z.number().int().min(0).default(2),

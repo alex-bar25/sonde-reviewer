@@ -3,7 +3,7 @@ import {
   executeStaticTool,
   normalizeToolPath,
   type StaticFinding,
-  type StaticToolStatus,
+  type StaticToolOutcome,
   type ToolRunOptions,
 } from "./exec.js";
 
@@ -17,7 +17,7 @@ const gitleaksEntrySchema = z.object({
 
 const gitleaksOutputSchema = z.array(gitleaksEntrySchema);
 
-export interface ParsedGitleaksOutput {
+interface ParsedGitleaksOutput {
   readonly findings: readonly StaticFinding[];
   readonly detectedSecrets: readonly string[];
 }
@@ -55,33 +55,15 @@ export function parseGitleaksOutput(rawJson: string, cwd?: string): ParsedGitlea
   };
 }
 
-export interface GitleaksRunResult {
-  readonly tool: "gitleaks";
-  readonly status: StaticToolStatus;
-  readonly findings: readonly StaticFinding[];
-  readonly detectedSecrets: readonly string[];
-  readonly note?: string;
-}
-
-export async function runGitleaks(options: ToolRunOptions): Promise<GitleaksRunResult> {
-  const args = ["dir", ".", "--no-banner", "--report-format", "json", "--report-path", "-"];
-
-  const outcome = await executeStaticTool({
+export function runGitleaks(options: ToolRunOptions): Promise<StaticToolOutcome<ParsedGitleaksOutput>> {
+  return executeStaticTool({
     tool: "gitleaks",
     binary: options.binary ?? "gitleaks",
-    args,
+    args: ["dir", ".", "--no-banner", "--report-format", "json", "--report-path", "-"],
     options,
     isAcceptableResult: (result) => result.exitCode === 0 || result.exitCode === 1,
     parse: (stdout) => parseGitleaksOutput(stdout, options.cwd),
     emptyValue: EMPTY_GITLEAKS_OUTPUT,
     safeParseErrorNote: "Failed to parse gitleaks JSON output",
   });
-
-  return {
-    tool: "gitleaks",
-    status: outcome.status,
-    findings: outcome.value.findings,
-    detectedSecrets: outcome.value.detectedSecrets,
-    ...(outcome.note !== undefined ? { note: outcome.note } : {}),
-  };
 }

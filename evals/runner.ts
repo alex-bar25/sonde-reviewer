@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { ConfigError } from "../src/core/errors.js";
+import { addUsage, EMPTY_USAGE } from "../src/core/types.js";
 import { anchorFindings } from "../src/github/anchor.js";
 import { parsePullRequestDiff } from "../src/github/diff.js";
 import { reviewPullRequest, type ReviewPipelineInput } from "../src/review/pipeline.js";
@@ -47,15 +48,14 @@ export async function loadEvalFixtures(fixturesDir = DEFAULT_FIXTURES_DIR): Prom
   return Promise.all(directories.map((dirName) => loadSingleFixture(path.join(fixturesDir, dirName))));
 }
 
-export interface RunEvalSuiteInput extends Omit<ReviewPipelineInput, "review"> {
+interface RunEvalSuiteInput extends Omit<ReviewPipelineInput, "review"> {
   readonly fixtures: readonly EvalFixture[];
 }
 
 export async function runEvalSuite(input: RunEvalSuiteInput): Promise<EvalReport> {
   const { fixtures, ...pipelineOptions } = input;
   const cases: EvalCaseResult[] = [];
-  let inputTokens = 0;
-  let outputTokens = 0;
+  let totalUsage = EMPTY_USAGE;
 
   for (const fixture of fixtures) {
     pipelineOptions.signal?.throwIfAborted();
@@ -84,13 +84,12 @@ export async function runEvalSuite(input: RunEvalSuiteInput): Promise<EvalReport
       usage: result.usage,
     });
 
-    inputTokens += result.usage.inputTokens;
-    outputTokens += result.usage.outputTokens;
+    totalUsage = addUsage(totalUsage, result.usage);
   }
 
   return {
     cases,
     summary: aggregateScores(cases.map((entry) => entry.score)),
-    totalUsage: { inputTokens, outputTokens },
+    totalUsage,
   };
 }

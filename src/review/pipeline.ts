@@ -1,14 +1,15 @@
 import { collectDiffRightLines } from "../core/diff.js";
-import type { ReviewInput, ScoredFinding, TokenUsage } from "../core/types.js";
+import { addUsage, type ReviewInput, type ScoredFinding, type TokenUsage } from "../core/types.js";
 import type { LlmProvider } from "../llm/provider.js";
 import { runCoordinator, type AgentFailure } from "./agents/coordinator.js";
 import type { AgentPrompts, RoutingRules } from "./agents/router.js";
 import { filterAndCapFindings } from "./score/confidence.js";
 import { createJudgeScorer } from "./score/judge.js";
-import type { CandidateFinding, Scorer } from "./score/scorer.js";
+import type { CandidateFinding } from "./score/scorer.js";
 import type { StaticFinding, StaticToolReport } from "./security/exec.js";
 import {
   createSecretRedactor,
+  EMPTY_STATIC_SECURITY_OUTPUT,
   redactFindingText,
   redactReviewInput,
   runStaticSecurityTools,
@@ -18,12 +19,11 @@ import {
 export const DEFAULT_MIN_CONFIDENCE = 70;
 export const DEFAULT_MAX_COMMENTS = 10;
 
-export type StaticAnalysisOptions = Omit<StaticSecurityInput, "files" | "signal">;
+type StaticAnalysisOptions = Omit<StaticSecurityInput, "files" | "signal">;
 
 export interface ReviewPipelineInput {
   readonly provider: LlmProvider;
   readonly judgeProvider?: LlmProvider;
-  readonly scorer?: Scorer;
   readonly review: ReviewInput;
   readonly agentPrompts: AgentPrompts;
   readonly judgePrompt: string;
@@ -34,7 +34,7 @@ export interface ReviewPipelineInput {
   readonly signal?: AbortSignal;
 }
 
-export interface ReviewPipelineOutput {
+interface ReviewPipelineOutput {
   readonly findings: readonly ScoredFinding[];
   readonly scoredFindings: readonly ScoredFinding[];
   readonly usage: TokenUsage;
@@ -83,7 +83,7 @@ export async function reviewPullRequest(input: ReviewPipelineInput): Promise<Rev
           files: input.review.files,
           ...(input.signal !== undefined ? { signal: input.signal } : {}),
         })
-      : { semgrepFindings: [], gitleaksFindings: [], toolReports: [], detectedSecrets: [] };
+      : EMPTY_STATIC_SECURITY_OUTPUT;
 
   const hasSecrets = staticOutput.detectedSecrets.length > 0;
   const redact = createSecretRedactor(staticOutput.detectedSecrets);
@@ -112,25 +112,14 @@ export async function reviewPullRequest(input: ReviewPipelineInput): Promise<Rev
     gitleaksLocations,
   );
 
-  let judgeScored: readonly ScoredFinding[] = [];
-  let judgeUsage: TokenUsage = { inputTokens: 0, outputTokens: 0 };
-
-  if (candidatesForJudge.length > 0) {
-    const scorer =
-      input.scorer ??
-      createJudgeScorer({
-        provider: input.judgeProvider ?? input.provider,
-        systemPrompt: input.judgePrompt,
-      });
-
-    const scoredResult = await scorer.score({
-      review: redactedReview,
-      candidates: candidatesForJudge,
-      ...(input.signal !== undefined ? { signal: input.signal } : {}),
-    });
-    judgeScored = scoredResult.findings;
-    judgeUsage = scoredResult.usage;
-  }
+  const judged = await createJudgeScorer({
+    provider: input.judgeProvider ?? input.provider,
+    systemPrompt: input.judgePrompt,
+  }).score({
+    review: redactedReview,
+    candidates: candidatesForJudge,
+    ...(input.signal !== undefined ? { signal: input.signal } : {}),
+  });
 
   const gitleaksScored: ScoredFinding[] = staticOutput.gitleaksFindings.map((item) => ({
     ...item.finding,
@@ -138,7 +127,7 @@ export async function reviewPullRequest(input: ReviewPipelineInput): Promise<Rev
     judgeReason: "Confirmed by gitleaks",
   }));
 
-  const combined = [...judgeScored, ...gitleaksScored];
+  const combined = [...judged.findings, ...gitleaksScored];
   const allScored = hasSecrets
     ? combined.map((finding) => ({
         ...redactFindingText(finding, redact),
@@ -154,10 +143,7 @@ export async function reviewPullRequest(input: ReviewPipelineInput): Promise<Rev
   return {
     findings: keptFindings,
     scoredFindings: allScored,
-    usage: {
-      inputTokens: coordinated.usage.inputTokens + judgeUsage.inputTokens,
-      outputTokens: coordinated.usage.outputTokens + judgeUsage.outputTokens,
-    },
+    usage: addUsage(coordinated.usage, judged.usage),
     agentFailures: coordinated.failures,
     staticToolReports: staticOutput.toolReports,
   };

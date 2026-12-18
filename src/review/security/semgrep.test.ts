@@ -70,7 +70,7 @@ describe("runSemgrep", () => {
 
     expect(result.tool).toBe("semgrep");
     expect(result.status).toBe("unavailable");
-    expect(result.findings).toEqual([]);
+    expect(result.value).toEqual([]);
     expect(result.note).toContain("not found");
   });
 
@@ -80,7 +80,6 @@ describe("runSemgrep", () => {
     const result = await runSemgrep({
       cwd: "/repo",
       files: ["-weird-file.ts", "src/app.ts"],
-      rules: ["p/security-audit"],
       exec: (_bin, args) => {
         capturedArgs = args;
         return Promise.resolve({
@@ -105,8 +104,8 @@ describe("runSemgrep", () => {
     expect(capturedArgs).toContain("--");
     expect(capturedArgs.slice(capturedArgs.indexOf("--") + 1)).toEqual(["-weird-file.ts", "src/app.ts"]);
     expect(result.status).toBe("ok");
-    expect(result.findings).toHaveLength(1);
-    expect(result.findings[0]?.finding.file).toBe("src/app.ts");
+    expect(result.value).toHaveLength(1);
+    expect(result.value[0]?.finding.file).toBe("src/app.ts");
   });
 
   it("degrades to error status on timeout or malformed stdout without crashing", async () => {
@@ -124,7 +123,7 @@ describe("runSemgrep", () => {
       exec: () => Promise.resolve({ exitCode: 0, stdout: "{broken", stderr: "", timedOut: false, notFound: false }),
     });
     expect(malformed.status).toBe("error");
-    expect(malformed.findings).toEqual([]);
+    expect(malformed.value).toEqual([]);
   });
 
   it("uses an explicit registry ruleset by default because --config auto fails with metrics off", async () => {
@@ -169,7 +168,7 @@ describe("runSemgrep", () => {
     });
 
     expect(result.status).toBe("error");
-    expect(result.findings).toEqual([]);
+    expect(result.value).toEqual([]);
     expect(result.note).toBe("semgrep failed: exit code 7");
   });
 

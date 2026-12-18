@@ -1,4 +1,11 @@
-import { SEVERITY_RANK, type Finding, type ReviewInput, type TokenUsage } from "../../core/types.js";
+import {
+  addUsage,
+  EMPTY_USAGE,
+  SEVERITY_RANK,
+  type Finding,
+  type ReviewInput,
+  type TokenUsage,
+} from "../../core/types.js";
 import type { LlmProvider } from "../../llm/provider.js";
 import { runReviewAgent, type ReviewAgentOutput } from "../agent.js";
 import type { CandidateFinding } from "../score/scorer.js";
@@ -9,7 +16,7 @@ export interface AgentFailure {
   readonly error: unknown;
 }
 
-export interface CoordinatorInput {
+interface CoordinatorInput {
   readonly provider: LlmProvider;
   readonly review: ReviewInput;
   readonly agentPrompts: AgentPrompts;
@@ -17,10 +24,15 @@ export interface CoordinatorInput {
   readonly signal?: AbortSignal;
 }
 
-export interface CoordinatorOutput {
+interface CoordinatorOutput {
   readonly candidates: readonly CandidateFinding[];
   readonly usage: TokenUsage;
   readonly failures: readonly AgentFailure[];
+}
+
+interface RoleFindings {
+  readonly role: AgentRole;
+  readonly findings: readonly Finding[];
 }
 
 interface MergedFinding {
@@ -40,9 +52,7 @@ function shouldReplaceFinding(existing: Finding, candidate: Finding): boolean {
   return candidate.body.length > existing.body.length;
 }
 
-function mergeAgentFindings(
-  roleResults: readonly { readonly role: AgentRole; readonly findings: readonly Finding[] }[],
-): CandidateFinding[] {
+function mergeAgentFindings(roleResults: readonly RoleFindings[]): CandidateFinding[] {
   const mergedByLocation = new Map<string, MergedFinding>();
 
   for (const { role, findings } of roleResults) {
@@ -75,7 +85,7 @@ export async function runCoordinator(input: CoordinatorInput): Promise<Coordinat
   if (assignments.length === 0) {
     return {
       candidates: [],
-      usage: { inputTokens: 0, outputTokens: 0 },
+      usage: EMPTY_USAGE,
       failures: [],
     };
   }
@@ -98,16 +108,14 @@ export async function runCoordinator(input: CoordinatorInput): Promise<Coordinat
 
   input.signal?.throwIfAborted();
 
-  const successes: { readonly role: AgentRole; readonly findings: readonly Finding[] }[] = [];
+  const successes: RoleFindings[] = [];
   const failures: AgentFailure[] = [];
-  let inputTokens = 0;
-  let outputTokens = 0;
+  let usage = EMPTY_USAGE;
 
   for (const outcome of outcomes) {
     if (outcome.ok) {
       successes.push({ role: outcome.role, findings: outcome.output.findings });
-      inputTokens += outcome.output.usage.inputTokens;
-      outputTokens += outcome.output.usage.outputTokens;
+      usage = addUsage(usage, outcome.output.usage);
     } else {
       failures.push({ role: outcome.role, error: outcome.error });
     }
@@ -126,7 +134,7 @@ export async function runCoordinator(input: CoordinatorInput): Promise<Coordinat
 
   return {
     candidates: mergeAgentFindings(successes),
-    usage: { inputTokens, outputTokens },
+    usage,
     failures,
   };
 }

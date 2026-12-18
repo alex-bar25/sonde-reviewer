@@ -51,8 +51,8 @@ describe("runGitleaks", () => {
 
     expect(result.tool).toBe("gitleaks");
     expect(result.status).toBe("unavailable");
-    expect(result.findings).toEqual([]);
-    expect(result.detectedSecrets).toEqual([]);
+    expect(result.value.findings).toEqual([]);
+    expect(result.value.detectedSecrets).toEqual([]);
   });
 
   it("treats exit code 1 with valid JSON report as findings detected without --redact so secrets can be scrubbed in memory", async () => {
@@ -81,9 +81,9 @@ describe("runGitleaks", () => {
 
     expect(capturedArgs).not.toContain("--redact");
     expect(result.status).toBe("ok");
-    expect(result.findings).toHaveLength(1);
-    expect(result.findings[0]?.finding.file).toBe(".env");
-    expect(result.detectedSecrets).toEqual(["fake-key-2"]);
+    expect(result.value.findings).toHaveLength(1);
+    expect(result.value.findings[0]?.finding.file).toBe(".env");
+    expect(result.value.detectedSecrets).toEqual(["fake-key-2"]);
   });
 
   it("never leaks raw stdout content in error notes when gitleaks JSON parsing fails", async () => {

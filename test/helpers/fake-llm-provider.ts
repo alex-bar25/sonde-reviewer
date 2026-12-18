@@ -1,6 +1,6 @@
 import type { GenerateObjectRequest, GenerateObjectResult, LlmProvider } from "../../src/llm/provider.js";
 
-export type FakeLlmStep =
+type FakeLlmStep =
   | {
       readonly kind: "output";
       readonly value: unknown;
@@ -9,7 +9,7 @@ export type FakeLlmStep =
     }
   | { readonly kind: "error"; readonly error: Error };
 
-export interface RecordedCall {
+interface RecordedCall {
   readonly system: string;
   readonly prompt: string;
   readonly schemaName: string | undefined;

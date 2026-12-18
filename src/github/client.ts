@@ -58,7 +58,7 @@ export interface PullRequestContext {
   readonly isDraft: boolean;
 }
 
-export interface PullRequestData {
+interface PullRequestData {
   readonly context: PullRequestContext;
   readonly files: readonly DiffFile[];
 }
