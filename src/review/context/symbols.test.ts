@@ -42,10 +42,10 @@ describe("loadSymbolExtractor", () => {
     const symbols = extract("src/retry.ts", TYPESCRIPT_SOURCE);
 
     expect(symbols?.references).toEqual([
-      { name: "delay", line: 4 },
-      { name: "scheduleRetry", line: 9 },
-      { name: "write", line: 10 },
-      { name: "RetryQueue", line: 15 },
+      { name: "delay", line: 4, kind: "call" },
+      { name: "scheduleRetry", line: 9, kind: "call" },
+      { name: "write", line: 10, kind: "member" },
+      { name: "RetryQueue", line: 15, kind: "new" },
     ]);
   });
 
@@ -58,7 +58,7 @@ describe("loadSymbolExtractor", () => {
 
     expect(extract("src/ui/Banner.tsx", source)).toEqual({
       definitions: [{ name: "Banner", startLine: 1, endLine: 3 }],
-      references: [{ name: "formatName", line: 2 }],
+      references: [{ name: "formatName", line: 2, kind: "call" }],
     });
   });
 
@@ -70,7 +70,7 @@ describe("loadSymbolExtractor", () => {
         { name: "total", startLine: 1, endLine: 3 },
         { name: "Cart", startLine: 4, endLine: 4 },
       ],
-      references: [{ name: "sum", line: 2 }],
+      references: [{ name: "sum", line: 2, kind: "call" }],
     });
   });
 
@@ -88,7 +88,7 @@ describe("loadSymbolExtractor", () => {
 
         expect(extract("src/unicode.ts", source)).toEqual({
           definitions: [{ name: "target", startLine: offset + 1, endLine: offset + 3 }],
-          references: [{ name: "helper", line: offset + 2 }],
+          references: [{ name: "helper", line: offset + 2, kind: "call" }],
         });
       }),
     );

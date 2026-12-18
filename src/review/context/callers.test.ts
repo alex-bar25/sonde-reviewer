@@ -70,7 +70,7 @@ describe("selectCallerSnippets", () => {
   it("returns a window of three lines around each call site with a reason", () => {
     const snippets = selectCallerSnippets({
       changedSymbols,
-      candidates: [sourceFile("src/jobs.ts", 20, [{ name: "scheduleRetry", line: 10 }])],
+      candidates: [sourceFile("src/jobs.ts", 20, [{ name: "scheduleRetry", line: 10, kind: "call" }])],
       visibleLines: new Map(),
     });
 
@@ -87,7 +87,7 @@ describe("selectCallerSnippets", () => {
   it("clips the window at the start and end of the file", () => {
     const snippets = selectCallerSnippets({
       changedSymbols,
-      candidates: [sourceFile("src/a.ts", 3, [{ name: "scheduleRetry", line: 1 }])],
+      candidates: [sourceFile("src/a.ts", 3, [{ name: "scheduleRetry", line: 1, kind: "call" }])],
       visibleLines: new Map(),
     });
 
@@ -98,8 +98,8 @@ describe("selectCallerSnippets", () => {
     const snippets = selectCallerSnippets({
       changedSymbols,
       candidates: [
-        sourceFile("src/retry.ts", 20, [{ name: "scheduleRetry", line: 4 }]),
-        sourceFile("src/jobs.ts", 20, [{ name: "scheduleRetry", line: 4 }]),
+        sourceFile("src/retry.ts", 20, [{ name: "scheduleRetry", line: 4, kind: "call" }]),
+        sourceFile("src/jobs.ts", 20, [{ name: "scheduleRetry", line: 4, kind: "call" }]),
       ],
       visibleLines: new Map([["src/retry.ts", new Set([3, 4, 5])]]),
     });
@@ -110,7 +110,7 @@ describe("selectCallerSnippets", () => {
   it("ignores references to symbols the PR did not change", () => {
     const snippets = selectCallerSnippets({
       changedSymbols,
-      candidates: [sourceFile("src/jobs.ts", 20, [{ name: "unrelated", line: 4 }])],
+      candidates: [sourceFile("src/jobs.ts", 20, [{ name: "unrelated", line: 4, kind: "call" }])],
       visibleLines: new Map(),
     });
 
@@ -119,7 +119,7 @@ describe("selectCallerSnippets", () => {
 
   it("keeps at most three call sites per changed symbol, in path order", () => {
     const candidates = ["src/e.ts", "src/d.ts", "src/c.ts", "src/b.ts", "src/a.ts"].map((path) =>
-      sourceFile(path, 5, [{ name: "scheduleRetry", line: 2 }]),
+      sourceFile(path, 5, [{ name: "scheduleRetry", line: 2, kind: "call" }]),
     );
 
     const snippets = selectCallerSnippets({ changedSymbols, candidates, visibleLines: new Map() });
@@ -132,9 +132,9 @@ describe("selectCallerSnippets", () => {
       changedSymbols,
       candidates: [
         sourceFile("src/jobs.ts", 20, [
-          { name: "scheduleRetry", line: 5 },
-          { name: "scheduleRetry", line: 7 },
-          { name: "scheduleRetry", line: 15 },
+          { name: "scheduleRetry", line: 5, kind: "call" },
+          { name: "scheduleRetry", line: 7, kind: "call" },
+          { name: "scheduleRetry", line: 15, kind: "call" },
         ]),
       ],
       visibleLines: new Map(),
@@ -146,7 +146,9 @@ describe("selectCallerSnippets", () => {
   it("stops adding snippets once the token budget is spent", () => {
     const snippets = selectCallerSnippets({
       changedSymbols,
-      candidates: ["src/a.ts", "src/b.ts"].map((path) => sourceFile(path, 20, [{ name: "scheduleRetry", line: 10 }])),
+      candidates: ["src/a.ts", "src/b.ts"].map((path) =>
+        sourceFile(path, 20, [{ name: "scheduleRetry", line: 10, kind: "call" }]),
+      ),
       visibleLines: new Map(),
       budget: { maxCallersPerSymbol: 3, maxTotalTokens: 40 },
     });
