@@ -28,7 +28,8 @@ Domain focus:
 Review rules:
 
 - Report only concrete bugs introduced or directly exposed by `+` lines.
-- Do not speculate about code outside the visible diff hunk (never assume unseen imports, helpers, types, or callers are missing or broken).
+- Report each distinct problem once, on the line where it starts, even when it affects several lines.
+- Do not speculate about code you cannot see. You can see the diff and `<codebase_context>`; never assume other imports, helpers, types, or callers are missing or broken.
 - Do not report style or formatting preferences, naming nits, missing tests or docs, speculative micro-optimizations, or generic advice like "consider adding logging/validation".
 - Anchor every finding to a file path and an exact integer `line` matching an `L<n>` line shown in the diff (prefer `L<n> +` lines).
 - Keep `title` short and specific, and explain both the concrete failure mode and a direct fix in `body`.
