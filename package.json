@@ -53,6 +53,7 @@
     "@ai-sdk/google": "^4.0.139",
     "@ai-sdk/openai": "^4.0.134",
     "@ai-sdk/openai-compatible": "^3.0.105",
+    "@vscode/tree-sitter-wasm": "^0.3.1",
     "ai": "^7.1.5",
     "commander": "^15.1.0",
     "execa": "^10.2.1",
@@ -60,6 +61,7 @@
     "octokit": "^5.0.7",
     "parse-diff": "^0.14.0",
     "picomatch": "^4.0.7",
+    "web-tree-sitter": "^0.27.3",
     "zod": "^4.6.7"
   }
 }

@@ -160,6 +160,46 @@ describe("runEvalSuite", () => {
     expect(report.totalUsage).toEqual({ inputTokens: 710, outputTokens: 115 });
   });
 
+  it("gives reviewers and the judge the call sites from a fixture's repo snapshot", async () => {
+    const fixtures = await loadEvalFixtures();
+    const unitsChange = requireFixture(fixtures, "07-retry-delay-units");
+    const provider = new FakeLlmProvider([
+      {
+        kind: "output",
+        value: {
+          findings: [
+            {
+              file: "src/retry.ts",
+              line: 2,
+              severity: "high",
+              title: "Callers still pass milliseconds",
+              body: "retrySync passes 30000, now read as seconds.",
+            },
+          ],
+        },
+      },
+    ]);
+    const judgeProvider = new FakeLlmProvider([
+      { kind: "output", value: { verdicts: [{ index: 0, score: 90, reason: "Caller confirms it." }] } },
+    ]);
+
+    await runEvalSuite({
+      provider,
+      judgeProvider,
+      fixtures: [unitsChange],
+      agentPrompts: TEST_AGENT_PROMPTS,
+      judgePrompt: "Judge",
+    });
+
+    const prompt = provider.calls[0]?.prompt ?? "";
+    expect(prompt).toContain(
+      'File: src/jobs/email.ts (outside the diff, untrusted). Calls scheduleRetry, which this PR changes in src/retry.ts.\nL1 import { scheduleRetry } from "../retry";',
+    );
+    expect(prompt).toContain("L6   scheduleRetry(run, SYNC_RETRY_DELAY_MS);");
+    expect(judgeProvider.calls).toHaveLength(1);
+    expect(judgeProvider.calls[0]?.prompt).toContain("L6   scheduleRetry(run, SYNC_RETRY_DELAY_MS);");
+  });
+
   it("stops immediately when AbortSignal is already aborted", async () => {
     const fixtures = await loadEvalFixtures();
     const first = requireFixture(fixtures, "01-sql-injection");

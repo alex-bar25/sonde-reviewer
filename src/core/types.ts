@@ -67,12 +67,20 @@ export interface ReviewExample {
   readonly comment: string;
 }
 
+export interface CodeSnippet {
+  readonly path: string;
+  readonly startLine: number;
+  readonly content: string;
+  readonly reason: string;
+}
+
 export interface ReviewInput {
   readonly title: string;
   readonly description: string;
   readonly files: readonly DiffFile[];
   readonly conventions?: readonly RepoConvention[];
   readonly reviewExamples?: readonly ReviewExample[];
+  readonly codebaseContext?: readonly CodeSnippet[];
 }
 
 export interface TokenUsage {

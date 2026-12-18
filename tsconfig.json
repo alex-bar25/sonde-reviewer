@@ -15,5 +15,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src/**/*.ts", "evals/**/*.ts", "test/**/*.ts", "vitest.config.ts"]
+  "include": ["src/**/*.ts", "evals/**/*.ts", "test/**/*.ts", "vitest.config.ts"],
+  "exclude": ["evals/fixtures/**"]
 }
