@@ -79,10 +79,14 @@ Convention files are read from the PR's base commit through the GitHub API, neve
 
 `src/review/context` builds a lightweight repo graph using `web-tree-sitter` (AST symbol definitions, imports/exports, identifier-based caller/callee matching, related tests) and `git log` via `execa` for co-change history. It does not attempt compiler-grade cross-file type resolution.
 
-- Note: `web-tree-sitter` reports UTF-8 byte offsets while JS strings use UTF-16 code units; convert spans explicitly when slicing source text.
+- Note: `web-tree-sitter` reports UTF-8 byte offsets when it parses UTF-8 input. Sonde parses JS strings, for which it reports UTF-16 indices, and extraction reads only node text and row numbers. A property test over full Unicode guards this. Convert spans explicitly if code ever parses buffers or slices source text by offset.
 - Retrieve callers, callees, types, related tests, and frequently co-changed files within a token budget (counted with `gpt-tokenizer`).
 - Built once, updated incrementally per commit, and cached (`@actions/cache` for Action installs).
-- Files excluded by `.gitignore` (`ignore`), config globs (`picomatch`), or secret patterns (e.g., `.env`) never enter the graph or prompts.
+- Files excluded by `.gitignore` (listed with `git ls-files --exclude-standard`), config globs (`picomatch`), or secret patterns (e.g., `.env`) never enter the graph or prompts.
+- Only regular files are read. Symlinks are skipped so PR content cannot pull files from outside the checkout into prompts.
+- Snippets go into their own `<codebase_context>` prompt block, marked untrusted because they come from the PR checkout.
+- Grammars come from `@vscode/tree-sitter-wasm` (prebuilt, no install scripts). The build copies them and the `web-tree-sitter` runtime into `dist/wasm`.
+- Built so far: call sites of changed functions, methods, and classes in TypeScript, TSX, and JavaScript (up to 3 per symbol, 3000 tokens total). Eval fixtures can include a `repo/` snapshot so context retrieval is measured.
 - Related repos can be listed in config for cross-repo context.
 - Unsupported languages and parse errors degrade to plain text without failing the review.
 

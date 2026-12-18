@@ -8,6 +8,7 @@ import { anchorFindings } from "../github/anchor.js";
 import { createGitHubClient } from "../github/client.js";
 import { createAiSdkProvider } from "../llm/ai-sdk-adapter.js";
 import { DEFAULT_MAX_COMMENTS, DEFAULT_MIN_CONFIDENCE, reviewPullRequest } from "../review/pipeline.js";
+import { collectCodebaseContext } from "../review/context/collect.js";
 import { loadAgentPrompts, loadPrompt } from "../review/prompt.js";
 import { CONVENTION_FILE_PATHS, selectConventions } from "../review/style/conventions.js";
 import { selectReviewExamples } from "../review/style/review-examples.js";
@@ -61,9 +62,10 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
     return;
   }
 
-  const [conventionFiles, pastComments] = await Promise.all([
+  const [conventionFiles, pastComments, codebase] = await Promise.all([
     githubClient.fetchConventionFiles(context, CONVENTION_FILE_PATHS, signal),
     githubClient.fetchPastReviewComments(context, signal),
+    collectCodebaseContext({ cwd: process.cwd(), files, ...(signal !== undefined ? { signal } : {}) }),
   ]);
   const conventions = selectConventions(conventionFiles);
   const reviewExamples = selectReviewExamples(pastComments);
@@ -71,6 +73,10 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
     core.info(`Using repo conventions from: ${conventions.map((convention) => convention.path).join(", ")}`);
   }
   core.info(`Using ${String(reviewExamples.length)} past maintainer review comment(s) as examples.`);
+  if (codebase.note !== undefined) {
+    core.info(`Codebase context: ${codebase.note}`);
+  }
+  core.info(`Using ${String(codebase.snippets.length)} caller snippet(s) from outside the diff.`);
 
   const provider = createAiSdkProvider({
     provider: providerName,
@@ -88,6 +94,7 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
       files,
       conventions,
       reviewExamples,
+      codebaseContext: codebase.snippets,
     },
     agentPrompts,
     judgePrompt,

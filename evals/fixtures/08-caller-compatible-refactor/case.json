@@ -1,0 +1,6 @@
+{
+  "id": "08-caller-compatible-refactor",
+  "title": "Name the cents-per-unit constant in formatPrice",
+  "description": "Replaces the magic number in formatPrice with a named constant and a template literal.",
+  "expectedFindings": []
+}

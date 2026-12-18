@@ -87,6 +87,14 @@ export function redactReviewInput(review: ReviewInput, redact: (text: string) =>
           })),
         }
       : {}),
+    ...(review.codebaseContext !== undefined
+      ? {
+          codebaseContext: review.codebaseContext.map((snippet) => ({
+            ...snippet,
+            content: redact(snippet.content),
+          })),
+        }
+      : {}),
   };
 }
 

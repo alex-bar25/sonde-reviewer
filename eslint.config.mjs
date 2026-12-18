@@ -5,7 +5,7 @@ import tseslint from "typescript-eslint";
 
 export default defineConfig(
   {
-    ignores: ["dist/**", "coverage/**", "node_modules/**", ".remember/**"],
+    ignores: ["dist/**", "coverage/**", "node_modules/**", ".remember/**", "evals/fixtures/**"],
   },
   eslint.configs.recommended,
   {

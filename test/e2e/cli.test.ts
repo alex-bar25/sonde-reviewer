@@ -52,6 +52,7 @@ describe("built bundle e2e", () => {
 interface RecordedRequest {
   readonly authorization: string | undefined;
   readonly model: unknown;
+  readonly hasCodebaseContext: boolean;
 }
 
 async function readJsonBody(request: IncomingMessage): Promise<unknown> {
@@ -84,7 +85,11 @@ describe("sonde eval e2e", () => {
     server = createServer((request, response) => {
       void readJsonBody(request).then((body) => {
         const model = typeof body === "object" && body !== null && "model" in body ? body.model : undefined;
-        requests.push({ authorization: request.headers.authorization, model });
+        requests.push({
+          authorization: request.headers.authorization,
+          model,
+          hasCodebaseContext: JSON.stringify(body).includes("</codebase_context>"),
+        });
         response.writeHead(200, { "content-type": "application/json" });
         response.end(JSON.stringify(chatCompletion(JSON.stringify({ findings: [] }))));
       });
@@ -128,7 +133,8 @@ describe("sonde eval e2e", () => {
     expect(result.stdout).toContain("01-sql-injection: tp=0 fp=0 fn=1 (expected=1, actual=0)");
     expect(result.stdout).toContain("05-clean-refactor: tp=0 fp=0 fn=0 (expected=0, actual=0)");
     expect(result.stdout).toContain("Recall: 0.0%");
-    expect(requests).toHaveLength(12);
+    expect(requests).toHaveLength(16);
+    expect(requests.filter((entry) => entry.hasCodebaseContext)).toHaveLength(4);
     expect(requests.every((entry) => entry.authorization === "Bearer test-key" && entry.model === "fake-model")).toBe(
       true,
     );

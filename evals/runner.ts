@@ -1,10 +1,12 @@
+import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { ConfigError } from "../src/core/errors.js";
-import { addUsage, EMPTY_USAGE } from "../src/core/types.js";
+import { addUsage, EMPTY_USAGE, type CodeSnippet } from "../src/core/types.js";
 import { anchorFindings } from "../src/github/anchor.js";
 import { parsePullRequestDiff } from "../src/github/diff.js";
+import { collectCodebaseContext } from "../src/review/context/collect.js";
 import { reviewPullRequest, type ReviewPipelineInput } from "../src/review/pipeline.js";
 import { evalCaseSchema, type EvalCaseResult, type EvalFixture, type EvalReport } from "./schema.js";
 import { aggregateScores, scoreCase } from "./score.js";
@@ -29,12 +31,14 @@ async function loadSingleFixture(fixtureDir: string): Promise<EvalFixture> {
     throw new ConfigError(`Invalid eval fixture in ${fixtureDir}:\n${z.prettifyError(parsed.error)}`);
   }
 
+  const repoDir = path.join(fixtureDir, "repo");
   return {
     id: parsed.data.id,
     title: parsed.data.title,
     description: parsed.data.description,
     files: parsePullRequestDiff(rawDiff),
     expectedFindings: parsed.data.expectedFindings,
+    ...(existsSync(repoDir) ? { repoDir } : {}),
   };
 }
 
@@ -46,6 +50,24 @@ export async function loadEvalFixtures(fixturesDir = DEFAULT_FIXTURES_DIR): Prom
     .toSorted();
 
   return Promise.all(directories.map((dirName) => loadSingleFixture(path.join(fixturesDir, dirName))));
+}
+
+async function collectFixtureContext(
+  fixture: EvalFixture,
+  signal: AbortSignal | undefined,
+): Promise<readonly CodeSnippet[]> {
+  if (fixture.repoDir === undefined) {
+    return [];
+  }
+  const outcome = await collectCodebaseContext({
+    cwd: fixture.repoDir,
+    files: fixture.files,
+    ...(signal !== undefined ? { signal } : {}),
+  });
+  if (outcome.note !== undefined) {
+    throw new ConfigError(`Codebase context for eval fixture ${fixture.id} is incomplete: ${outcome.note}`);
+  }
+  return outcome.snippets;
 }
 
 interface RunEvalSuiteInput extends Omit<ReviewPipelineInput, "review"> {
@@ -60,12 +82,14 @@ export async function runEvalSuite(input: RunEvalSuiteInput): Promise<EvalReport
   for (const fixture of fixtures) {
     pipelineOptions.signal?.throwIfAborted();
 
+    const codebaseContext = await collectFixtureContext(fixture, pipelineOptions.signal);
     const result = await reviewPullRequest({
       ...pipelineOptions,
       review: {
         title: fixture.title,
         description: fixture.description,
         files: fixture.files,
+        codebaseContext,
       },
     });
 

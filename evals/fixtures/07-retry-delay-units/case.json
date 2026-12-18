@@ -1,0 +1,17 @@
+{
+  "id": "07-retry-delay-units",
+  "title": "Configure retry delays in seconds",
+  "description": "Retry delays read better in seconds, so scheduleRetry now takes its delay in seconds.",
+  "expectedFindings": [
+    {
+      "file": "src/retry.ts",
+      "line": 2,
+      "lineTolerance": 1,
+      "keywords": [
+        "millisecond",
+        "caller",
+        "unit"
+      ]
+    }
+  ]
+}

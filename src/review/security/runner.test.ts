@@ -99,6 +99,29 @@ describe("redactReviewInput", () => {
       { path: "src/client.ts", diffHunk: "+const token = '[REDACTED]';", comment: "Never inline [REDACTED] here." },
     ]);
   });
+
+  it("redacts detected secrets inside codebase context snippets", () => {
+    const redacted = redactReviewInput(
+      {
+        title: "T",
+        description: "",
+        files: [],
+        codebaseContext: [
+          {
+            path: "src/client.ts",
+            startLine: 4,
+            content: "connect('ghp_fakeexamplesecret1');",
+            reason: "Calls connect.",
+          },
+        ],
+      },
+      createSecretRedactor(["ghp_fakeexamplesecret1"]),
+    );
+
+    expect(redacted.codebaseContext).toEqual([
+      { path: "src/client.ts", startLine: 4, content: "connect('[REDACTED]');", reason: "Calls connect." },
+    ]);
+  });
 });
 
 describe("runStaticSecurityTools", () => {

@@ -23,6 +23,7 @@ export interface EvalFixture {
   readonly description: string;
   readonly files: readonly DiffFile[];
   readonly expectedFindings: readonly ExpectedFinding[];
+  readonly repoDir?: string;
 }
 
 export interface EvalMetrics {

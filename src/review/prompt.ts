@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { DiffFile, DiffLine, ReviewInput } from "../core/types.js";
+import type { CodeSnippet, DiffFile, DiffLine, ReviewInput } from "../core/types.js";
 import { isSecretFile, type AgentPrompts } from "./agents/router.js";
 
 function formatDiffLine(line: DiffLine): string {
@@ -29,11 +29,16 @@ function formatDiffFile(file: DiffFile): string {
 }
 
 const RESERVED_PROMPT_TAG =
-  /<(?=\s*\/?\s*(?:untrusted_pr_data|repo_conventions|candidate_findings|past_review_examples)\b)/gi;
+  /<(?=\s*\/?\s*(?:untrusted_pr_data|repo_conventions|candidate_findings|past_review_examples|codebase_context)\b)/gi;
 
 export function wrapPromptTag(tag: string, content: string): string {
   const escaped = content.replace(RESERVED_PROMPT_TAG, "&lt;");
   return `<${tag}>\n${escaped}\n</${tag}>`;
+}
+
+function formatCodeSnippet(snippet: CodeSnippet): string {
+  const numbered = snippet.content.split("\n").map((line, index) => `L${String(snippet.startLine + index)} ${line}`);
+  return [`File: ${snippet.path} (outside the diff, untrusted). ${snippet.reason}`, ...numbered].join("\n");
 }
 
 export function buildReviewUserPrompt(review: ReviewInput): string {
@@ -48,6 +53,7 @@ export function buildReviewUserPrompt(review: ReviewInput): string {
   const prData = wrapPromptTag("untrusted_pr_data", sections.join("\n\n"));
   const conventions = review.conventions ?? [];
   const examples = review.reviewExamples ?? [];
+  const snippets = review.codebaseContext ?? [];
   const blocks: string[] = [];
 
   if (conventions.length > 0) {
@@ -60,6 +66,9 @@ export function buildReviewUserPrompt(review: ReviewInput): string {
         `Maintainer comment on ${example.path}:\n${example.comment}\nContributor code it was left on (untrusted):\n${example.diffHunk}`,
     );
     blocks.push(wrapPromptTag("past_review_examples", exampleText.join("\n\n")));
+  }
+  if (snippets.length > 0) {
+    blocks.push(wrapPromptTag("codebase_context", snippets.map(formatCodeSnippet).join("\n\n")));
   }
   blocks.push(prData);
 
