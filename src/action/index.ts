@@ -40,7 +40,9 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
     maxComments: maxCommentsInput.length > 0 ? maxCommentsInput : DEFAULT_MAX_COMMENTS,
   });
   if (!parsedThresholds.success) {
-    throw new ConfigError("Invalid min-confidence or max-comments action input.");
+    throw new ConfigError(
+      `Invalid min-confidence or max-comments action input:\n${z.prettifyError(parsedThresholds.error)}`,
+    );
   }
 
   const parsedPayload = pullRequestPayloadSchema.safeParse(github.context.payload);
