@@ -1,0 +1,17 @@
+{
+  "id": "09-callee-unit-mismatch",
+  "title": "Add checkout that charges the order total",
+  "description": "Adds a checkout function that charges the customer's card for the order total.",
+  "expectedFindings": [
+    {
+      "file": "src/checkout.ts",
+      "line": 9,
+      "lineTolerance": 1,
+      "keywords": [
+        "cent",
+        "dollar",
+        "unit"
+      ]
+    }
+  ]
+}

@@ -10,9 +10,14 @@ export interface SymbolDefinition {
   readonly endLine: number;
 }
 
+const REFERENCE_KINDS = ["call", "member", "new"] as const;
+
+type ReferenceKind = (typeof REFERENCE_KINDS)[number];
+
 export interface SymbolReference {
   readonly name: string;
   readonly line: number;
+  readonly kind: ReferenceKind;
 }
 
 export interface FileSymbols {
@@ -62,9 +67,9 @@ const TYPESCRIPT_DEFINITION_PATTERNS = `${JAVASCRIPT_DEFINITION_PATTERNS}
 `;
 
 const REFERENCE_PATTERNS = `
-(call_expression function: (identifier) @reference)
-(call_expression function: (member_expression property: (property_identifier) @reference))
-(new_expression constructor: (identifier) @reference)
+(call_expression function: (identifier) @call)
+(call_expression function: (member_expression property: (property_identifier) @member))
+(new_expression constructor: (identifier) @new)
 `;
 
 const requireFromHere = createRequire(import.meta.url);
@@ -99,8 +104,18 @@ function collectDefinitions(query: Query, root: Node): SymbolDefinition[] {
   });
 }
 
+function isReferenceKind(name: string): name is ReferenceKind {
+  return REFERENCE_KINDS.some((kind) => kind === name);
+}
+
 function collectReferences(query: Query, root: Node): SymbolReference[] {
-  return query.captures(root).map((capture) => ({ name: capture.node.text, line: capture.node.startPosition.row + 1 }));
+  return query
+    .captures(root)
+    .flatMap((capture) =>
+      isReferenceKind(capture.name)
+        ? [{ name: capture.node.text, line: capture.node.startPosition.row + 1, kind: capture.name }]
+        : [],
+    );
 }
 
 async function createSymbolExtractor(): Promise<SymbolExtractor> {

@@ -200,6 +200,18 @@ describe("runEvalSuite", () => {
     expect(judgeProvider.calls[0]?.prompt).toContain("L6   scheduleRetry(run, SYNC_RETRY_DELAY_MS);");
   });
 
+  it("gives reviewers the definition of a function that a fixture's new code calls", async () => {
+    const fixtures = await loadEvalFixtures();
+    const calleeCase = requireFixture(fixtures, "09-callee-unit-mismatch");
+    const provider = new FakeLlmProvider([{ kind: "output", value: { findings: [] } }]);
+
+    await runEvalSuite({ provider, fixtures: [calleeCase], agentPrompts: TEST_AGENT_PROMPTS, judgePrompt: "Judge" });
+
+    expect(provider.calls[0]?.prompt).toContain(
+      "File: src/payments.ts (outside the diff, untrusted). Defines chargeCard, which changed code in src/checkout.ts calls.\nL3 export async function chargeCard(customerId: string, amountCents: number): Promise<string> {",
+    );
+  });
+
   it("stops immediately when AbortSignal is already aborted", async () => {
     const fixtures = await loadEvalFixtures();
     const first = requireFixture(fixtures, "01-sql-injection");

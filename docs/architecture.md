@@ -86,7 +86,10 @@ Convention files are read from the PR's base commit through the GitHub API, neve
 - Only regular files are read. Symlinks are skipped so PR content cannot pull files from outside the checkout into prompts.
 - Snippets go into their own `<codebase_context>` prompt block, marked untrusted because they come from the PR checkout.
 - Grammars come from `@vscode/tree-sitter-wasm` (prebuilt, no install scripts). The build copies them and the `web-tree-sitter` runtime into `dist/wasm`.
-- Built so far: call sites of changed functions, methods, and classes in TypeScript, TSX, and JavaScript (up to 3 per symbol, 3000 tokens total). Eval fixtures can include a `repo/` snapshot so context retrieval is measured.
+- Built so far, for TypeScript, TSX, and JavaScript:
+  - Callers: call sites of changed functions, methods, and classes (up to 3 per symbol, 3000 tokens).
+  - Callees: definitions of functions and classes that added lines call directly or with `new` (up to 5, 40 lines each, 1500 tokens). Member calls are skipped, and a name with more than 2 definitions is treated as ambiguous and skipped.
+  - Eval fixtures can include a `repo/` snapshot so context retrieval is measured.
 - Related repos can be listed in config for cross-repo context.
 - Unsupported languages and parse errors degrade to plain text without failing the review.
 

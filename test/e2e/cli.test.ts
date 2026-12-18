@@ -133,8 +133,8 @@ describe("sonde eval e2e", () => {
     expect(result.stdout).toContain("01-sql-injection: tp=0 fp=0 fn=1 (expected=1, actual=0)");
     expect(result.stdout).toContain("05-clean-refactor: tp=0 fp=0 fn=0 (expected=0, actual=0)");
     expect(result.stdout).toContain("Recall: 0.0%");
-    expect(requests).toHaveLength(16);
-    expect(requests.filter((entry) => entry.hasCodebaseContext)).toHaveLength(4);
+    expect(requests).toHaveLength(20);
+    expect(requests.filter((entry) => entry.hasCodebaseContext)).toHaveLength(8);
     expect(requests.every((entry) => entry.authorization === "Bearer test-key" && entry.model === "fake-model")).toBe(
       true,
     );

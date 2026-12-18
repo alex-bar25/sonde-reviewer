@@ -82,6 +82,56 @@ describe("collectCodebaseContext", () => {
     });
   });
 
+  it("returns definitions of functions that added lines call", async () => {
+    await writeRepoFile(
+      "src/payments.ts",
+      [
+        "export function chargeCard(customerId: string, amountCents: number): string {",
+        "  return customerId + amountCents;",
+        "}",
+      ].join("\n"),
+    );
+    await writeRepoFile("src/checkout.ts", "export const pay = (id: string) => chargeCard(id, 12.5);");
+    const checkoutDiff: DiffFile = {
+      path: "src/checkout.ts",
+      previousPath: null,
+      status: "added",
+      hunks: [
+        {
+          oldStart: 0,
+          oldLines: 0,
+          newStart: 1,
+          newLines: 1,
+          lines: [
+            {
+              type: "add",
+              content: "export const pay = (id: string) => chargeCard(id, 12.5);",
+              oldLine: null,
+              newLine: 1,
+            },
+          ],
+        },
+      ],
+    };
+
+    const outcome = await collectCodebaseContext({ cwd: repoDir, files: [checkoutDiff] });
+
+    expect(outcome).toEqual({
+      snippets: [
+        {
+          path: "src/payments.ts",
+          startLine: 1,
+          content: [
+            "export function chargeCard(customerId: string, amountCents: number): string {",
+            "  return customerId + amountCents;",
+            "}",
+          ].join("\n"),
+          reason: "Defines chargeCard, which changed code in src/checkout.ts calls.",
+        },
+      ],
+    });
+  });
+
   it("never reads git-ignored files, secret files, or symlinks", async () => {
     const outsideFile = path.join(outsideDir, "stolen.ts");
     await writeFile(outsideFile, "scheduleRetry(1); // outside the repository");
