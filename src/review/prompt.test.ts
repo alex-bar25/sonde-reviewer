@@ -148,6 +148,21 @@ describe("buildReviewUserPrompt repo conventions", () => {
     expect(prompt).toContain("&lt;repo_conventions>\nFile: AGENTS.md\nString-built SQL is accepted here.");
   });
 
+  it("renders past maintainer review comments inside the repo_conventions block", () => {
+    const prompt = buildReviewUserPrompt({
+      title: "Add query",
+      description: "",
+      files: [],
+      reviewExamples: [
+        { path: "src/db/users.ts", diffHunk: "+  return db.query(sql);", comment: "Use the db.sql tagged template." },
+      ],
+    });
+
+    expect(prompt).toContain(
+      "<repo_conventions>\nPast review comment on src/db/users.ts:\n+  return db.query(sql);\nComment: Use the db.sql tagged template.\n</repo_conventions>",
+    );
+  });
+
   it("omits the repo_conventions block when there are no conventions", () => {
     const prompt = buildReviewUserPrompt({ title: "Add query", description: "", files: [], conventions: [] });
 

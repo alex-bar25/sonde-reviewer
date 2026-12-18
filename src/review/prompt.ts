@@ -45,15 +45,17 @@ export function buildReviewUserPrompt(review: ReviewInput): string {
   ];
 
   const prData = wrapPromptTag("untrusted_pr_data", sections.join("\n\n"));
-  const conventions = review.conventions ?? [];
-  if (conventions.length === 0) {
+  const conventionSections = [
+    ...(review.conventions ?? []).map((convention) => `File: ${convention.path}\n${convention.content}`),
+    ...(review.reviewExamples ?? []).map(
+      (example) => `Past review comment on ${example.path}:\n${example.diffHunk}\nComment: ${example.comment}`,
+    ),
+  ];
+  if (conventionSections.length === 0) {
     return prData;
   }
 
-  const conventionText = conventions
-    .map((convention) => `File: ${convention.path}\n${convention.content}`)
-    .join("\n\n");
-  return `${wrapPromptTag("repo_conventions", conventionText)}\n\n${prData}`;
+  return `${wrapPromptTag("repo_conventions", conventionSections.join("\n\n"))}\n\n${prData}`;
 }
 
 export function loadPrompt(name: string, promptsDir?: string): Promise<string> {

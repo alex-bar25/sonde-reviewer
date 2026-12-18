@@ -75,6 +75,28 @@ describe("redactReviewInput", () => {
 
     expect(redacted.conventions).toEqual([{ path: "AGENTS.md", content: "Deploy token [REDACTED] is shared" }]);
   });
+
+  it("redacts detected secrets inside past review comment examples", () => {
+    const redacted = redactReviewInput(
+      {
+        title: "Add config",
+        description: "",
+        files: [],
+        reviewExamples: [
+          {
+            path: "src/client.ts",
+            diffHunk: "+const token = 'ghp_fakeexamplesecret1';",
+            comment: "Never inline ghp_fakeexamplesecret1 here.",
+          },
+        ],
+      },
+      createSecretRedactor(["ghp_fakeexamplesecret1"]),
+    );
+
+    expect(redacted.reviewExamples).toEqual([
+      { path: "src/client.ts", diffHunk: "+const token = '[REDACTED]';", comment: "Never inline [REDACTED] here." },
+    ]);
+  });
 });
 
 describe("runStaticSecurityTools", () => {
