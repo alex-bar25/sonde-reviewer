@@ -28,8 +28,10 @@ function formatDiffFile(file: DiffFile): string {
   return [header, ...hunks].join("\n");
 }
 
+const RESERVED_PROMPT_TAG = /<(?=\s*\/?\s*(?:untrusted_pr_data|repo_conventions|candidate_findings)\b)/gi;
+
 export function wrapPromptTag(tag: string, content: string): string {
-  const escaped = content.replaceAll(`</${tag}>`, `&lt;/${tag}>`);
+  const escaped = content.replace(RESERVED_PROMPT_TAG, "&lt;");
   return `<${tag}>\n${escaped}\n</${tag}>`;
 }
 
