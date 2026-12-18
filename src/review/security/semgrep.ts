@@ -52,6 +52,8 @@ export function parseSemgrepOutput(rawJson: string, cwd?: string): StaticFinding
   }));
 }
 
+const DEFAULT_SEMGREP_RULESET = "p/default";
+
 export interface SemgrepRunOptions extends ToolRunOptions {
   readonly files: readonly string[];
   readonly rules?: readonly string[];
@@ -71,7 +73,7 @@ export async function runSemgrep(options: SemgrepRunOptions): Promise<SemgrepRun
     return { tool: "semgrep", status: "ok", findings: [] };
   }
 
-  const rules = options.rules !== undefined && options.rules.length > 0 ? options.rules : ["auto"];
+  const rules = options.rules !== undefined && options.rules.length > 0 ? options.rules : [DEFAULT_SEMGREP_RULESET];
   const args = [
     "--json",
     "--quiet",
@@ -86,7 +88,7 @@ export async function runSemgrep(options: SemgrepRunOptions): Promise<SemgrepRun
     binary: options.binary ?? "semgrep",
     args,
     options,
-    isAcceptableResult: (result) => result.exitCode === 0 || result.stdout.trim().length > 0,
+    isAcceptableResult: (result) => result.exitCode === 0,
     parse: (stdout) => parseSemgrepOutput(stdout, options.cwd),
     emptyValue: [],
   });

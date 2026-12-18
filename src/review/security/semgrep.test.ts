@@ -127,6 +127,52 @@ describe("runSemgrep", () => {
     expect(malformed.findings).toEqual([]);
   });
 
+  it("uses an explicit registry ruleset by default because --config auto fails with metrics off", async () => {
+    let capturedArgs: readonly string[] = [];
+
+    await runSemgrep({
+      cwd: "/repo",
+      files: ["src/app.ts"],
+      exec: (_bin, args) => {
+        capturedArgs = args;
+        return Promise.resolve({
+          exitCode: 0,
+          stdout: JSON.stringify({ results: [] }),
+          stderr: "",
+          timedOut: false,
+          notFound: false,
+        });
+      },
+    });
+
+    const configIndex = capturedArgs.indexOf("--config");
+    expect(capturedArgs.slice(configIndex, configIndex + 2)).toEqual(["--config", "p/default"]);
+    expect(capturedArgs).toContain("--metrics=off");
+    expect(capturedArgs).not.toContain("auto");
+  });
+
+  it("reports error status when semgrep exits non-zero even though it printed JSON", async () => {
+    const result = await runSemgrep({
+      cwd: "/repo",
+      files: ["src/app.ts"],
+      exec: () =>
+        Promise.resolve({
+          exitCode: 7,
+          stdout: JSON.stringify({
+            results: [],
+            errors: [{ code: 7, level: "error", message: "invalid configuration file found" }],
+          }),
+          stderr: "",
+          timedOut: false,
+          notFound: false,
+        }),
+    });
+
+    expect(result.status).toBe("error");
+    expect(result.findings).toEqual([]);
+    expect(result.note).toBe("semgrep failed: exit code 7");
+  });
+
   it("rethrows AbortError immediately when signal is aborted", async () => {
     const controller = new AbortController();
     controller.abort();
