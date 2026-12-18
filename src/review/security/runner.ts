@@ -1,25 +1,36 @@
 import { collectDiffRightLines } from "../../core/diff.js";
 import type { DiffFile, Finding, ReviewInput } from "../../core/types.js";
 import { isSecretFile } from "../agents/router.js";
-import { isSafeRepoRelativePath, type StaticFinding, type StaticToolReport, type ToolCommandExecutor } from "./exec.js";
+import {
+  isSafeRepoRelativePath,
+  type StaticFinding,
+  type StaticToolOutcome,
+  type StaticToolReport,
+  type ToolCommandExecutor,
+} from "./exec.js";
 import { runGitleaks } from "./gitleaks.js";
 import { runSemgrep } from "./semgrep.js";
 
 export interface StaticSecurityInput {
   readonly cwd: string;
   readonly files: readonly DiffFile[];
-  readonly semgrepRules?: readonly string[];
-  readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
   readonly exec?: ToolCommandExecutor;
 }
 
-export interface StaticSecurityOutput {
+interface StaticSecurityOutput {
   readonly semgrepFindings: readonly StaticFinding[];
   readonly gitleaksFindings: readonly StaticFinding[];
   readonly toolReports: readonly StaticToolReport[];
   readonly detectedSecrets: readonly string[];
 }
+
+export const EMPTY_STATIC_SECURITY_OUTPUT: StaticSecurityOutput = {
+  semgrepFindings: [],
+  gitleaksFindings: [],
+  toolReports: [],
+  detectedSecrets: [],
+};
 
 export function createSecretRedactor(secrets: readonly string[]): (text: string) => string {
   const uniqueSecrets = [...new Set(secrets.filter((secret) => secret.length > 0))].toSorted(
@@ -79,61 +90,45 @@ export function redactReviewInput(review: ReviewInput, redact: (text: string) =>
   };
 }
 
+function toToolReport(outcome: StaticToolOutcome<unknown>, findingCount: number): StaticToolReport {
+  return {
+    tool: outcome.tool,
+    status: outcome.status,
+    findingCount,
+    ...(outcome.note !== undefined ? { note: outcome.note } : {}),
+  };
+}
+
 export async function runStaticSecurityTools(input: StaticSecurityInput): Promise<StaticSecurityOutput> {
   input.signal?.throwIfAborted();
 
   const validLinesByFile = collectDiffRightLines(input.files);
   const targetFiles = [...validLinesByFile.keys()];
   if (targetFiles.length === 0) {
-    return {
-      semgrepFindings: [],
-      gitleaksFindings: [],
-      toolReports: [],
-      detectedSecrets: [],
-    };
+    return EMPTY_STATIC_SECURITY_OUTPUT;
   }
 
-  const semgrepFiles = targetFiles.filter((file) => isSafeRepoRelativePath(file) && !isSecretFile(file));
-  const sharedToolOptions = {
+  const toolOptions = {
     cwd: input.cwd,
-    ...(input.timeoutMs !== undefined ? { timeoutMs: input.timeoutMs } : {}),
     ...(input.signal !== undefined ? { signal: input.signal } : {}),
     ...(input.exec !== undefined ? { exec: input.exec } : {}),
   };
+  const semgrepFiles = targetFiles.filter((file) => isSafeRepoRelativePath(file) && !isSecretFile(file));
 
-  const [semgrepResult, gitleaksResult] = await Promise.all([
-    runSemgrep({
-      ...sharedToolOptions,
-      files: semgrepFiles,
-      ...(input.semgrepRules !== undefined ? { rules: input.semgrepRules } : {}),
-    }),
-    runGitleaks(sharedToolOptions),
+  const [semgrep, gitleaks] = await Promise.all([
+    runSemgrep({ ...toolOptions, files: semgrepFiles }),
+    runGitleaks(toolOptions),
   ]);
 
   const isOnDiffLine = (item: StaticFinding) =>
     validLinesByFile.get(item.finding.file)?.has(item.finding.line) ?? false;
-  const semgrepFindings = semgrepResult.findings.filter(isOnDiffLine);
-  const gitleaksFindings = gitleaksResult.findings.filter(isOnDiffLine);
-
-  const toolReports: StaticToolReport[] = [
-    {
-      tool: "semgrep",
-      status: semgrepResult.status,
-      findingCount: semgrepFindings.length,
-      ...(semgrepResult.note !== undefined ? { note: semgrepResult.note } : {}),
-    },
-    {
-      tool: "gitleaks",
-      status: gitleaksResult.status,
-      findingCount: gitleaksFindings.length,
-      ...(gitleaksResult.note !== undefined ? { note: gitleaksResult.note } : {}),
-    },
-  ];
+  const semgrepFindings = semgrep.value.filter(isOnDiffLine);
+  const gitleaksFindings = gitleaks.value.findings.filter(isOnDiffLine);
 
   return {
     semgrepFindings,
     gitleaksFindings,
-    toolReports,
-    detectedSecrets: gitleaksResult.detectedSecrets,
+    toolReports: [toToolReport(semgrep, semgrepFindings.length), toToolReport(gitleaks, gitleaksFindings.length)],
+    detectedSecrets: gitleaks.value.detectedSecrets,
   };
 }

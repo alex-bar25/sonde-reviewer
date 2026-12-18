@@ -4,7 +4,7 @@ import {
   executeStaticTool,
   normalizeToolPath,
   type StaticFinding,
-  type StaticToolStatus,
+  type StaticToolOutcome,
   type ToolRunOptions,
 } from "./exec.js";
 
@@ -52,51 +52,26 @@ export function parseSemgrepOutput(rawJson: string, cwd?: string): StaticFinding
   }));
 }
 
-const DEFAULT_SEMGREP_RULESET = "p/default";
+const SEMGREP_RULESET = "p/default";
 
-export interface SemgrepRunOptions extends ToolRunOptions {
+interface SemgrepRunOptions extends ToolRunOptions {
   readonly files: readonly string[];
-  readonly rules?: readonly string[];
 }
 
-export interface SemgrepRunResult {
-  readonly tool: "semgrep";
-  readonly status: StaticToolStatus;
-  readonly findings: readonly StaticFinding[];
-  readonly note?: string;
-}
-
-export async function runSemgrep(options: SemgrepRunOptions): Promise<SemgrepRunResult> {
+export async function runSemgrep(options: SemgrepRunOptions): Promise<StaticToolOutcome<readonly StaticFinding[]>> {
   options.signal?.throwIfAborted();
 
   if (options.files.length === 0) {
-    return { tool: "semgrep", status: "ok", findings: [] };
+    return { tool: "semgrep", status: "ok", value: [] };
   }
 
-  const rules = options.rules !== undefined && options.rules.length > 0 ? options.rules : [DEFAULT_SEMGREP_RULESET];
-  const args = [
-    "--json",
-    "--quiet",
-    "--metrics=off",
-    ...rules.flatMap((rule) => ["--config", rule]),
-    "--",
-    ...options.files,
-  ];
-
-  const outcome = await executeStaticTool({
+  return executeStaticTool({
     tool: "semgrep",
     binary: options.binary ?? "semgrep",
-    args,
+    args: ["--json", "--quiet", "--metrics=off", "--config", SEMGREP_RULESET, "--", ...options.files],
     options,
     isAcceptableResult: (result) => result.exitCode === 0,
     parse: (stdout) => parseSemgrepOutput(stdout, options.cwd),
     emptyValue: [],
   });
-
-  return {
-    tool: "semgrep",
-    status: outcome.status,
-    findings: outcome.value,
-    ...(outcome.note !== undefined ? { note: outcome.note } : {}),
-  };
 }

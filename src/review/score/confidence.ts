@@ -18,7 +18,7 @@ function compareStrings(left: string, right: string): number {
   return 0;
 }
 
-export function computeConfidence(judgeScore: number, signals: Partial<ScoringSignals> = {}): number {
+export function computeConfidence(judgeScore: number, signals: ScoringSignals = {}): number {
   let score = clamp(judgeScore, 0, 100);
 
   if (signals.anchoredToChangedLine === false) {
@@ -29,9 +29,6 @@ export function computeConfidence(judgeScore: number, signals: Partial<ScoringSi
   }
   if (signals.agentAgreementCount !== undefined && signals.agentAgreementCount > 1) {
     score += Math.min(15, (signals.agentAgreementCount - 1) * 8);
-  }
-  if (signals.feedbackAdjustment !== undefined && !Number.isNaN(signals.feedbackAdjustment)) {
-    score += clamp(signals.feedbackAdjustment, -30, 30);
   }
 
   return clamp(score, 0, 100);
@@ -59,7 +56,7 @@ function compareFindings(left: ScoredFinding, right: ScoredFinding): number {
   return compareStrings(left.body, right.body);
 }
 
-export interface FilterFindingsOptions {
+interface FilterFindingsOptions {
   readonly minConfidence: number;
   readonly maxComments: number;
 }

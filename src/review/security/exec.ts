@@ -2,14 +2,14 @@ import path from "node:path";
 import { execa } from "execa";
 import type { Finding } from "../../core/types.js";
 
-export const DEFAULT_TOOL_TIMEOUT_MS = 60_000;
+const TOOL_TIMEOUT_MS = 60_000;
 const MAX_BUFFER_BYTES = 10 * 1024 * 1024;
 const SAFE_ENV_KEYS = ["PATH", "HOME", "USER", "TMPDIR", "TEMP", "TMP", "LANG", "LC_ALL", "SYSTEMROOT"] as const;
 
-export type StaticToolName = "semgrep" | "gitleaks";
-export type StaticToolStatus = "ok" | "unavailable" | "error";
+type StaticToolName = "semgrep" | "gitleaks";
+type StaticToolStatus = "ok" | "unavailable" | "error";
 
-export interface ToolCommandResult {
+interface ToolCommandResult {
   readonly exitCode: number | undefined;
   readonly stdout: string;
   readonly stderr: string;
@@ -26,7 +26,6 @@ export type ToolCommandExecutor = (
 export interface ToolRunOptions {
   readonly cwd: string;
   readonly binary?: string;
-  readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
   readonly exec?: ToolCommandExecutor;
 }
@@ -92,7 +91,7 @@ export const execToolCommand: ToolCommandExecutor = async (binary, args, options
   };
 };
 
-export interface ExecuteStaticToolConfig<T> {
+interface ExecuteStaticToolConfig<T> {
   readonly tool: StaticToolName;
   readonly binary: string;
   readonly args: readonly string[];
@@ -116,7 +115,7 @@ export async function executeStaticTool<T>(config: ExecuteStaticToolConfig<T>): 
   const executor = config.options.exec ?? execToolCommand;
   const result = await executor(config.binary, config.args, {
     cwd: config.options.cwd,
-    timeoutMs: config.options.timeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS,
+    timeoutMs: TOOL_TIMEOUT_MS,
     ...(config.options.signal !== undefined ? { signal: config.options.signal } : {}),
   });
 

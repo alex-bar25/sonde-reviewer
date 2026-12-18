@@ -1,15 +1,14 @@
 import type { Finding, ReviewInput, ScoredFinding, TokenUsage } from "../../core/types.js";
 
 export interface ScoringSignals {
-  readonly anchoredToChangedLine: boolean;
-  readonly corroboratedByStaticTool: boolean;
-  readonly agentAgreementCount: number;
-  readonly feedbackAdjustment: number;
+  readonly anchoredToChangedLine?: boolean;
+  readonly corroboratedByStaticTool?: boolean;
+  readonly agentAgreementCount?: number;
 }
 
 export interface CandidateFinding {
   readonly finding: Finding;
-  readonly signals?: Partial<ScoringSignals>;
+  readonly signals?: ScoringSignals;
 }
 
 export interface ScoreFindingsInput {

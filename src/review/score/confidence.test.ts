@@ -23,8 +23,6 @@ describe("computeConfidence", () => {
     expect(computeConfidence(70, { anchoredToChangedLine: true, corroboratedByStaticTool: true })).toBe(85);
     expect(computeConfidence(70, { anchoredToChangedLine: true, agentAgreementCount: 2 })).toBe(78);
     expect(computeConfidence(70, { anchoredToChangedLine: true, agentAgreementCount: 5 })).toBe(85);
-    expect(computeConfidence(70, { anchoredToChangedLine: true, feedbackAdjustment: -20 })).toBe(50);
-    expect(computeConfidence(70, { anchoredToChangedLine: true, feedbackAdjustment: -999 })).toBe(40);
   });
 
   it("clamps NaN, Infinity, and out-of-range scores into [0, 100]", () => {
@@ -42,13 +40,11 @@ describe("computeConfidence", () => {
         fc.boolean(),
         fc.boolean(),
         fc.integer({ min: -5, max: 10 }),
-        fc.double({ noDefaultInfinity: false, noNaN: false }),
-        (judgeScore, anchoredToChangedLine, corroboratedByStaticTool, agentAgreementCount, feedbackAdjustment) => {
+        (judgeScore, anchoredToChangedLine, corroboratedByStaticTool, agentAgreementCount) => {
           const score = computeConfidence(judgeScore, {
             anchoredToChangedLine,
             corroboratedByStaticTool,
             agentAgreementCount,
-            feedbackAdjustment,
           });
           expect(Number.isInteger(score)).toBe(true);
           expect(score).toBeGreaterThanOrEqual(0);

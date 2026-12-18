@@ -4,7 +4,7 @@ import { isSecretFile } from "../agents/router.js";
 
 const MAINTAINER_ASSOCIATIONS: ReadonlySet<string> = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 
-export interface ReviewExampleBudget {
+interface ReviewExampleBudget {
   readonly maxExamples: number;
   readonly maxTokens: number;
   readonly maxHunkLines: number;

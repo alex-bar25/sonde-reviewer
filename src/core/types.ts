@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const severitySchema = z.enum(["critical", "high", "medium", "low"]);
+const severitySchema = z.enum(["critical", "high", "medium", "low"]);
 export type Severity = z.infer<typeof severitySchema>;
 
 export const SEVERITY_RANK: Readonly<Record<Severity, number>> = {
@@ -78,4 +78,13 @@ export interface ReviewInput {
 export interface TokenUsage {
   readonly inputTokens: number;
   readonly outputTokens: number;
+}
+
+export const EMPTY_USAGE: TokenUsage = { inputTokens: 0, outputTokens: 0 };
+
+export function addUsage(left: TokenUsage, right: TokenUsage): TokenUsage {
+  return {
+    inputTokens: left.inputTokens + right.inputTokens,
+    outputTokens: left.outputTokens + right.outputTokens,
+  };
 }

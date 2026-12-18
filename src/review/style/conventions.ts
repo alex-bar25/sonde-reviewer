@@ -36,7 +36,7 @@ export const CONVENTION_FILE_PATHS: readonly string[] = [...LINT_AND_FORMAT_CONF
 
 export const TRUNCATION_MARKER = "\n[truncated]";
 
-export interface ConventionBudget {
+interface ConventionBudget {
   readonly maxTokensPerFile: number;
   readonly maxTotalTokens: number;
 }

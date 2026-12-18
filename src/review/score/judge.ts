@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { collectDiffRightLines } from "../../core/diff.js";
-import type { ScoredFinding } from "../../core/types.js";
+import { EMPTY_USAGE, type ScoredFinding } from "../../core/types.js";
 import type { LlmProvider } from "../../llm/provider.js";
 import { buildReviewUserPrompt, wrapPromptTag } from "../prompt.js";
 import { computeConfidence } from "./confidence.js";
@@ -24,7 +24,7 @@ function formatCandidateFindings(candidates: readonly CandidateFinding[]): strin
   return wrapPromptTag("candidate_findings", entries.join("\n\n"));
 }
 
-export interface JudgeScorerOptions {
+interface JudgeScorerOptions {
   readonly provider: LlmProvider;
   readonly systemPrompt: string;
 }
@@ -33,10 +33,7 @@ export function createJudgeScorer(options: JudgeScorerOptions): Scorer {
   return {
     async score(input: ScoreFindingsInput): Promise<ScoreFindingsOutput> {
       if (input.candidates.length === 0) {
-        return {
-          findings: [],
-          usage: { inputTokens: 0, outputTokens: 0 },
-        };
+        return { findings: [], usage: EMPTY_USAGE };
       }
 
       const prompt = `${buildReviewUserPrompt(input.review)}\n\n${formatCandidateFindings(input.candidates)}`;

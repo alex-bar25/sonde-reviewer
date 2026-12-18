@@ -1,7 +1,7 @@
 import picomatch from "picomatch";
 import type { DiffFile } from "../../core/types.js";
 
-export const AGENT_ROLES = ["frontend", "backend", "security"] as const;
+const AGENT_ROLES = ["frontend", "backend", "security"] as const;
 export type AgentRole = (typeof AGENT_ROLES)[number];
 export type AgentPrompts = Readonly<Record<AgentRole, string>>;
 
