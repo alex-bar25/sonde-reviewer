@@ -85,11 +85,7 @@ export async function runCoordinator(input: CoordinatorInput): Promise<Coordinat
       try {
         const output = await runReviewAgent({
           provider: input.provider,
-          review: {
-            title: input.review.title,
-            description: input.review.description,
-            files,
-          },
+          review: { ...input.review, files },
           systemPrompt: input.agentPrompts[role],
           ...(input.signal !== undefined ? { signal: input.signal } : {}),
         });

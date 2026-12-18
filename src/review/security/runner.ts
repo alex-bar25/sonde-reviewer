@@ -63,6 +63,14 @@ export function redactReviewInput(review: ReviewInput, redact: (text: string) =>
         })),
       })),
     })),
+    ...(review.conventions !== undefined
+      ? {
+          conventions: review.conventions.map((convention) => ({
+            path: convention.path,
+            content: redact(convention.content),
+          })),
+        }
+      : {}),
   };
 }
 

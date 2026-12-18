@@ -52,6 +52,7 @@ describe("review pipeline integration", () => {
           body: "Checks role substring",
           draft: false,
           head: { sha: "abc123def456" },
+          base: { sha: "base000" },
         });
       }),
       http.post("https://api.github.com/repos/acme/sonde/pulls/42/reviews", async ({ request }) => {
@@ -62,6 +63,7 @@ describe("review pipeline integration", () => {
 
     const githubClient = createGitHubClient("ghs_fake_token");
     const { context, files } = await githubClient.fetchPullRequest("acme", "sonde", 42);
+    expect(context.baseSha).toBe("base000");
 
     const reviewerProvider = new FakeLlmProvider([
       {
@@ -174,6 +176,7 @@ describe("review pipeline integration", () => {
           body: "",
           draft: false,
           head: { sha: "def789" },
+          base: { sha: "base789" },
         });
       }),
       http.post("https://api.github.com/repos/acme/sonde/pulls/43/reviews", async ({ request }) => {
@@ -258,6 +261,7 @@ describe("review pipeline integration", () => {
           body: null,
           draft: false,
           head: { sha: "000111" },
+          base: { sha: "base111" },
         });
       }),
       http.post("https://api.github.com/repos/acme/sonde/pulls/7/reviews", () => {

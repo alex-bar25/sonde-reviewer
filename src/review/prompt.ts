@@ -28,8 +28,10 @@ function formatDiffFile(file: DiffFile): string {
   return [header, ...hunks].join("\n");
 }
 
+const RESERVED_PROMPT_TAG = /<(?=\s*\/?\s*(?:untrusted_pr_data|repo_conventions|candidate_findings)\b)/gi;
+
 export function wrapPromptTag(tag: string, content: string): string {
-  const escaped = content.replaceAll(`</${tag}>`, `&lt;/${tag}>`);
+  const escaped = content.replace(RESERVED_PROMPT_TAG, "&lt;");
   return `<${tag}>\n${escaped}\n</${tag}>`;
 }
 
@@ -42,7 +44,16 @@ export function buildReviewUserPrompt(review: ReviewInput): string {
       .map(formatDiffFile),
   ];
 
-  return wrapPromptTag("untrusted_pr_data", sections.join("\n\n"));
+  const prData = wrapPromptTag("untrusted_pr_data", sections.join("\n\n"));
+  const conventions = review.conventions ?? [];
+  if (conventions.length === 0) {
+    return prData;
+  }
+
+  const conventionText = conventions
+    .map((convention) => `File: ${convention.path}\n${convention.content}`)
+    .join("\n\n");
+  return `${wrapPromptTag("repo_conventions", conventionText)}\n\n${prData}`;
 }
 
 export function loadPrompt(name: string, promptsDir?: string): Promise<string> {
