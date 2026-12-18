@@ -39,23 +39,6 @@ function matchesExpected(expected: ExpectedFinding, actual: ScorableFinding): bo
   return expected.keywords.some((keyword) => haystack.includes(keyword.toLowerCase()));
 }
 
-function findMatchingExpectedIndex(
-  expectedFindings: readonly ExpectedFinding[],
-  matchedExpected: ReadonlySet<number>,
-  actual: ScorableFinding,
-): number {
-  for (let index = 0; index < expectedFindings.length; index += 1) {
-    if (matchedExpected.has(index)) {
-      continue;
-    }
-    const candidate = expectedFindings[index];
-    if (candidate !== undefined && matchesExpected(candidate, actual)) {
-      return index;
-    }
-  }
-  return -1;
-}
-
 export function scoreCase(
   expectedFindings: readonly ExpectedFinding[],
   actualFindings: readonly ScorableFinding[],
@@ -65,7 +48,9 @@ export function scoreCase(
   let falsePositives = 0;
 
   for (const actual of actualFindings) {
-    const matchIndex = findMatchingExpectedIndex(expectedFindings, matchedExpected, actual);
+    const matchIndex = expectedFindings.findIndex(
+      (expected, index) => !matchedExpected.has(index) && matchesExpected(expected, actual),
+    );
     if (matchIndex >= 0) {
       matchedExpected.add(matchIndex);
       truePositives += 1;

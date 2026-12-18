@@ -71,37 +71,33 @@ function wrapGitHubError(action: string, error: unknown): GitHubError {
   return new GitHubError(`${action}: ${detail}`, undefined, { cause: error });
 }
 
-export function createGitHubClient(token: string, baseUrl?: string) {
-  const octokit = new Octokit({
-    auth: token,
-    ...(baseUrl !== undefined ? { baseUrl } : {}),
-  });
+interface RequestOptions {
+  readonly request?: { readonly signal: AbortSignal };
+}
+
+async function callGitHub<T>(
+  action: string,
+  signal: AbortSignal | undefined,
+  run: (options: RequestOptions) => Promise<T>,
+): Promise<T> {
+  signal?.throwIfAborted();
+  try {
+    return await run(signal !== undefined ? { request: { signal } } : {});
+  } catch (error) {
+    signal?.throwIfAborted();
+    throw wrapGitHubError(action, error);
+  }
+}
+
+export function createGitHubClient(token: string) {
+  const octokit = new Octokit({ auth: token });
 
   return {
-    async fetchPullRequest(
-      owner: string,
-      repo: string,
-      pullNumber: number,
-      signal?: AbortSignal,
-    ): Promise<PullRequestData> {
-      signal?.throwIfAborted();
-      const requestOptions = signal !== undefined ? { request: { signal } } : {};
-
-      try {
+    fetchPullRequest(owner: string, repo: string, pullNumber: number, signal?: AbortSignal): Promise<PullRequestData> {
+      return callGitHub(`Failed to fetch PR #${String(pullNumber)}`, signal, async (options) => {
         const [metaResponse, diffResponse] = await Promise.all([
-          octokit.rest.pulls.get({
-            owner,
-            repo,
-            pull_number: pullNumber,
-            ...requestOptions,
-          }),
-          octokit.rest.pulls.get({
-            owner,
-            repo,
-            pull_number: pullNumber,
-            mediaType: { format: "diff" },
-            ...requestOptions,
-          }),
+          octokit.rest.pulls.get({ owner, repo, pull_number: pullNumber, ...options }),
+          octokit.rest.pulls.get({ owner, repo, pull_number: pullNumber, mediaType: { format: "diff" }, ...options }),
         ]);
 
         const meta = pullRequestMetadataSchema.parse(metaResponse.data);
@@ -120,23 +116,18 @@ export function createGitHubClient(token: string, baseUrl?: string) {
           },
           files: parsePullRequestDiff(rawDiff),
         };
-      } catch (error) {
-        signal?.throwIfAborted();
-        throw wrapGitHubError(`Failed to fetch PR #${String(pullNumber)}`, error);
-      }
+      });
     },
 
-    async fetchConventionFiles(
+    fetchConventionFiles(
       context: PullRequestContext,
       paths: readonly string[],
       signal?: AbortSignal,
     ): Promise<RepoConvention[]> {
-      signal?.throwIfAborted();
-      const requestOptions = signal !== undefined ? { request: { signal } } : {};
       const location = { owner: context.owner, repo: context.repo, ref: context.baseSha };
 
-      try {
-        const root = await octokit.rest.repos.getContent({ ...location, path: "", ...requestOptions });
+      return callGitHub(`Failed to fetch repo conventions at ${context.baseSha}`, signal, async (options) => {
+        const root = await octokit.rest.repos.getContent({ ...location, path: "", ...options });
         const rootFiles = new Set(
           rootEntriesSchema
             .parse(root.data)
@@ -144,7 +135,7 @@ export function createGitHubClient(token: string, baseUrl?: string) {
             .map((entry) => entry.name),
         );
 
-        return await Promise.all(
+        return Promise.all(
           paths
             .filter((path) => rootFiles.has(path))
             .map(async (path) => {
@@ -152,23 +143,18 @@ export function createGitHubClient(token: string, baseUrl?: string) {
                 ...location,
                 path,
                 mediaType: { format: "raw" },
-                ...requestOptions,
+                ...options,
               });
               return { path, content: z.string().parse(response.data) };
             }),
         );
-      } catch (error) {
-        signal?.throwIfAborted();
-        throw wrapGitHubError(`Failed to fetch repo conventions at ${context.baseSha}`, error);
-      }
+      });
     },
 
-    async fetchPastReviewComments(context: PullRequestContext, signal?: AbortSignal): Promise<PastReviewComment[]> {
-      signal?.throwIfAborted();
-      const requestOptions = signal !== undefined ? { request: { signal } } : {};
+    fetchPastReviewComments(context: PullRequestContext, signal?: AbortSignal): Promise<PastReviewComment[]> {
       const location = { owner: context.owner, repo: context.repo };
 
-      try {
+      return callGitHub("Failed to fetch past review comments", signal, async (options) => {
         const [closedResponse, commentsResponse] = await Promise.all([
           octokit.rest.pulls.list({
             ...location,
@@ -176,14 +162,14 @@ export function createGitHubClient(token: string, baseUrl?: string) {
             sort: "updated",
             direction: "desc",
             per_page: 100,
-            ...requestOptions,
+            ...options,
           }),
           octokit.rest.pulls.listReviewCommentsForRepo({
             ...location,
             sort: "created",
             direction: "desc",
             per_page: 100,
-            ...requestOptions,
+            ...options,
           }),
         ]);
 
@@ -203,10 +189,7 @@ export function createGitHubClient(token: string, baseUrl?: string) {
           isReply: comment.in_reply_to_id !== undefined && comment.in_reply_to_id !== null,
           pullMerged: mergedPulls.has(pullNumberFromUrl(comment.pull_request_url)),
         }));
-      } catch (error) {
-        signal?.throwIfAborted();
-        throw wrapGitHubError("Failed to fetch past review comments", error);
-      }
+      });
     },
 
     async postInlineComments(
@@ -219,20 +202,17 @@ export function createGitHubClient(token: string, baseUrl?: string) {
         return;
       }
 
-      try {
-        await octokit.rest.pulls.createReview({
+      await callGitHub(`Failed to post review comments on PR #${String(context.number)}`, signal, (options) =>
+        octokit.rest.pulls.createReview({
           owner: context.owner,
           repo: context.repo,
           pull_number: context.number,
           commit_id: context.headSha,
           event: "COMMENT",
           comments: [...comments],
-          ...(signal !== undefined ? { request: { signal } } : {}),
-        });
-      } catch (error) {
-        signal?.throwIfAborted();
-        throw wrapGitHubError(`Failed to post review comments on PR #${String(context.number)}`, error);
-      }
+          ...options,
+        }),
+      );
     },
   };
 }

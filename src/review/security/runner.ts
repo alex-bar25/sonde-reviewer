@@ -37,10 +37,6 @@ export function createSecretRedactor(secrets: readonly string[]): (text: string)
   };
 }
 
-export function redactSecrets(text: string, secrets: readonly string[]): string {
-  return createSecretRedactor(secrets)(text);
-}
-
 export function redactFindingText<T extends Finding>(finding: T, redact: (text: string) => string): T {
   return {
     ...finding,

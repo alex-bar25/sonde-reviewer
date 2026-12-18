@@ -15,17 +15,7 @@ const baseConfigFields = {
 
 const aiSdkProviderConfigSchema = z.discriminatedUnion("provider", [
   z.object({
-    provider: z.literal("openai"),
-    ...baseConfigFields,
-    baseUrl: z.url().optional(),
-  }),
-  z.object({
-    provider: z.literal("anthropic"),
-    ...baseConfigFields,
-    baseUrl: z.url().optional(),
-  }),
-  z.object({
-    provider: z.literal("google"),
+    provider: z.enum(["openai", "anthropic", "google"]),
     ...baseConfigFields,
     baseUrl: z.url().optional(),
   }),

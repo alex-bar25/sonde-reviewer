@@ -62,15 +62,11 @@ export function createJudgeScorer(options: JudgeScorerOptions): Scorer {
         const verdict = verdictsByIndex.get(index);
         const rawScore = verdict?.score ?? 0;
         const judgeReason = verdict?.reason ?? "Not corroborated by judge";
-        const extraSignals = signals ?? {};
-        const anchoredToChangedLine =
-          extraSignals.anchoredToChangedLine ?? addedLinesByFile.get(finding.file)?.has(finding.line) ?? false;
-
         return {
           ...finding,
           confidence: computeConfidence(rawScore, {
-            ...extraSignals,
-            anchoredToChangedLine,
+            ...signals,
+            anchoredToChangedLine: addedLinesByFile.get(finding.file)?.has(finding.line) ?? false,
           }),
           judgeReason,
         };
