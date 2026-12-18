@@ -48,45 +48,33 @@ export function buildReviewUserPrompt(review: ReviewInput): string {
   const prData = wrapPromptTag("untrusted_pr_data", sections.join("\n\n"));
   const conventions = review.conventions ?? [];
   const examples = review.reviewExamples ?? [];
-  const blocks = [
-    ...(conventions.length > 0
-      ? [
-          wrapPromptTag(
-            "repo_conventions",
-            conventions.map((convention) => `File: ${convention.path}\n${convention.content}`).join("\n\n"),
-          ),
-        ]
-      : []),
-    ...(examples.length > 0
-      ? [
-          wrapPromptTag(
-            "past_review_examples",
-            examples
-              .map(
-                (example) =>
-                  `Maintainer comment on ${example.path}:\n${example.comment}\nContributor code it was left on (untrusted):\n${example.diffHunk}`,
-              )
-              .join("\n\n"),
-          ),
-        ]
-      : []),
-    prData,
-  ];
+  const blocks: string[] = [];
+
+  if (conventions.length > 0) {
+    const conventionText = conventions.map((convention) => `File: ${convention.path}\n${convention.content}`);
+    blocks.push(wrapPromptTag("repo_conventions", conventionText.join("\n\n")));
+  }
+  if (examples.length > 0) {
+    const exampleText = examples.map(
+      (example) =>
+        `Maintainer comment on ${example.path}:\n${example.comment}\nContributor code it was left on (untrusted):\n${example.diffHunk}`,
+    );
+    blocks.push(wrapPromptTag("past_review_examples", exampleText.join("\n\n")));
+  }
+  blocks.push(prData);
 
   return blocks.join("\n\n");
 }
 
 export function loadPrompt(name: string, promptsDir?: string): Promise<string> {
+  const fileName = `${name}.md`;
   if (promptsDir !== undefined) {
-    return readFile(path.join(promptsDir, `${name}.md`), "utf8");
+    return readFile(path.join(promptsDir, fileName), "utf8");
   }
 
-  const candidates = [
-    path.resolve(import.meta.dirname, "../../prompts", `${name}.md`),
-    path.resolve(import.meta.dirname, "../prompts", `${name}.md`),
-  ];
-  const filePath = candidates.find(existsSync) ?? candidates[0] ?? path.resolve("prompts", `${name}.md`);
-  return readFile(filePath, "utf8");
+  const sourcePath = path.resolve(import.meta.dirname, "../../prompts", fileName);
+  const bundledPath = path.resolve(import.meta.dirname, "../prompts", fileName);
+  return readFile(existsSync(sourcePath) ? sourcePath : bundledPath, "utf8");
 }
 
 export async function loadAgentPrompts(promptsDir?: string): Promise<AgentPrompts> {

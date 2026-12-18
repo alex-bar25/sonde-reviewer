@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DiffFile } from "../../core/types.js";
-import { createSecretRedactor, redactReviewInput, redactSecrets, runStaticSecurityTools } from "./runner.js";
+import { createSecretRedactor, redactReviewInput, runStaticSecurityTools } from "./runner.js";
 
 const SAMPLE_FILES: readonly DiffFile[] = [
   {
@@ -50,14 +50,16 @@ const SAMPLE_FILES: readonly DiffFile[] = [
   },
 ];
 
-describe("redactSecrets", () => {
+describe("createSecretRedactor", () => {
   it("replaces detected secrets longest-first without partial leaks", () => {
     const input = "Leaked key fake-val-long and shorter fake-val";
-    expect(redactSecrets(input, ["fake-val", "fake-val-long"])).toBe("Leaked key [REDACTED] and shorter [REDACTED]");
+    expect(createSecretRedactor(["fake-val", "fake-val-long"])(input)).toBe(
+      "Leaked key [REDACTED] and shorter [REDACTED]",
+    );
   });
 
   it("ignores empty strings and leaves clean text untouched", () => {
-    expect(redactSecrets("clean text", ["", "missing"])).toBe("clean text");
+    expect(createSecretRedactor(["", "missing"])("clean text")).toBe("clean text");
   });
 });
 

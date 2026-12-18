@@ -7,12 +7,21 @@ import { anchorFindings } from "../src/github/anchor.js";
 import type { AgentPrompts } from "../src/review/agents/router.js";
 import { FakeLlmProvider } from "../test/helpers/fake-llm-provider.js";
 import { loadEvalFixtures, runEvalSuite } from "./runner.js";
+import type { EvalFixture } from "./schema.js";
 
 const TEST_AGENT_PROMPTS: AgentPrompts = {
   frontend: "Test frontend prompt",
   backend: "Test backend prompt",
   security: "Test security prompt",
 };
+
+function requireFixture(fixtures: readonly EvalFixture[], id: string): EvalFixture {
+  const fixture = fixtures.find((entry) => entry.id === id);
+  if (fixture === undefined) {
+    throw new Error(`Missing eval fixture ${id}`);
+  }
+  return fixture;
+}
 
 describe("loadEvalFixtures", () => {
   it("loads all committed fixtures and verifies every expected finding anchors in its diff", async () => {
@@ -61,14 +70,8 @@ describe("loadEvalFixtures", () => {
 describe("runEvalSuite", () => {
   it("runs fixtures through specialized agents, judge, thresholding, and anchoring and aggregates metrics", async () => {
     const fixtures = await loadEvalFixtures();
-    const firstBug = fixtures.find((fixture) => fixture.id === "01-sql-injection");
-    const cleanCase = fixtures.find((fixture) => fixture.id === "05-clean-refactor");
-    expect(firstBug).toBeDefined();
-    expect(cleanCase).toBeDefined();
-
-    if (firstBug === undefined || cleanCase === undefined) {
-      return;
-    }
+    const firstBug = requireFixture(fixtures, "01-sql-injection");
+    const cleanCase = requireFixture(fixtures, "05-clean-refactor");
 
     const reviewerProvider = new FakeLlmProvider([
       {
@@ -159,11 +162,7 @@ describe("runEvalSuite", () => {
 
   it("stops immediately when AbortSignal is already aborted", async () => {
     const fixtures = await loadEvalFixtures();
-    const first = fixtures[0];
-    expect(first).toBeDefined();
-    if (first === undefined) {
-      return;
-    }
+    const first = requireFixture(fixtures, "01-sql-injection");
 
     const controller = new AbortController();
     controller.abort();
