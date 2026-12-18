@@ -1,5 +1,5 @@
-import { lstatSync } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { constants } from "node:fs";
+import { open, type FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { execa } from "execa";
 import { collectDiffRightLines } from "../../core/diff.js";
@@ -26,13 +26,31 @@ function isContextCandidate(filePath: string): boolean {
   return isSupportedSourceFile(filePath) && !isSecretFile(filePath);
 }
 
+async function openWithoutFollowingLinks(absolutePath: string): Promise<FileHandle | undefined> {
+  try {
+    return await open(absolutePath, constants.O_RDONLY | constants.O_NOFOLLOW);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ELOOP")) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
 async function readRegularFile(cwd: string, filePath: string): Promise<string | undefined> {
-  const absolutePath = path.join(cwd, filePath);
-  const info = lstatSync(absolutePath, { throwIfNoEntry: false });
-  if (info === undefined || !info.isFile() || info.size > MAX_SOURCE_BYTES) {
+  const handle = await openWithoutFollowingLinks(path.join(cwd, filePath));
+  if (handle === undefined) {
     return undefined;
   }
-  return readFile(absolutePath, "utf8");
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.size > MAX_SOURCE_BYTES) {
+      return undefined;
+    }
+    return await handle.readFile("utf8");
+  } finally {
+    await handle.close();
+  }
 }
 
 async function findChangedSymbols(
