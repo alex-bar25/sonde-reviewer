@@ -28,7 +28,8 @@ function formatDiffFile(file: DiffFile): string {
   return [header, ...hunks].join("\n");
 }
 
-const RESERVED_PROMPT_TAG = /<(?=\s*\/?\s*(?:untrusted_pr_data|repo_conventions|candidate_findings)\b)/gi;
+const RESERVED_PROMPT_TAG =
+  /<(?=\s*\/?\s*(?:untrusted_pr_data|repo_conventions|candidate_findings|past_review_examples)\b)/gi;
 
 export function wrapPromptTag(tag: string, content: string): string {
   const escaped = content.replace(RESERVED_PROMPT_TAG, "&lt;");
@@ -46,14 +47,33 @@ export function buildReviewUserPrompt(review: ReviewInput): string {
 
   const prData = wrapPromptTag("untrusted_pr_data", sections.join("\n\n"));
   const conventions = review.conventions ?? [];
-  if (conventions.length === 0) {
-    return prData;
-  }
+  const examples = review.reviewExamples ?? [];
+  const blocks = [
+    ...(conventions.length > 0
+      ? [
+          wrapPromptTag(
+            "repo_conventions",
+            conventions.map((convention) => `File: ${convention.path}\n${convention.content}`).join("\n\n"),
+          ),
+        ]
+      : []),
+    ...(examples.length > 0
+      ? [
+          wrapPromptTag(
+            "past_review_examples",
+            examples
+              .map(
+                (example) =>
+                  `Maintainer comment on ${example.path}:\n${example.comment}\nContributor code it was left on (untrusted):\n${example.diffHunk}`,
+              )
+              .join("\n\n"),
+          ),
+        ]
+      : []),
+    prData,
+  ];
 
-  const conventionText = conventions
-    .map((convention) => `File: ${convention.path}\n${convention.content}`)
-    .join("\n\n");
-  return `${wrapPromptTag("repo_conventions", conventionText)}\n\n${prData}`;
+  return blocks.join("\n\n");
 }
 
 export function loadPrompt(name: string, promptsDir?: string): Promise<string> {

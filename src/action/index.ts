@@ -10,6 +10,7 @@ import { createAiSdkProvider } from "../llm/ai-sdk-adapter.js";
 import { DEFAULT_MAX_COMMENTS, DEFAULT_MIN_CONFIDENCE, reviewPullRequest } from "../review/pipeline.js";
 import { loadAgentPrompts, loadPrompt } from "../review/prompt.js";
 import { CONVENTION_FILE_PATHS, selectConventions } from "../review/style/conventions.js";
+import { selectReviewExamples } from "../review/style/review-examples.js";
 
 const pullRequestPayloadSchema = z.object({
   pull_request: z.object({
@@ -58,11 +59,16 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
     return;
   }
 
-  const conventionFiles = await githubClient.fetchConventionFiles(context, CONVENTION_FILE_PATHS, signal);
+  const [conventionFiles, pastComments] = await Promise.all([
+    githubClient.fetchConventionFiles(context, CONVENTION_FILE_PATHS, signal),
+    githubClient.fetchPastReviewComments(context, signal),
+  ]);
   const conventions = selectConventions(conventionFiles);
+  const reviewExamples = selectReviewExamples(pastComments);
   if (conventions.length > 0) {
     core.info(`Using repo conventions from: ${conventions.map((convention) => convention.path).join(", ")}`);
   }
+  core.info(`Using ${String(reviewExamples.length)} past maintainer review comment(s) as examples.`);
 
   const provider = createAiSdkProvider({
     provider: providerName,
@@ -79,6 +85,7 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
       description: context.description,
       files,
       conventions,
+      reviewExamples,
     },
     agentPrompts,
     judgePrompt,

@@ -51,11 +51,28 @@ export interface RepoConvention {
   readonly content: string;
 }
 
+export interface PastReviewComment {
+  readonly path: string;
+  readonly diffHunk: string;
+  readonly body: string;
+  readonly authorAssociation: string;
+  readonly authorIsHuman: boolean;
+  readonly isReply: boolean;
+  readonly pullMerged: boolean;
+}
+
+export interface ReviewExample {
+  readonly path: string;
+  readonly diffHunk: string;
+  readonly comment: string;
+}
+
 export interface ReviewInput {
   readonly title: string;
   readonly description: string;
   readonly files: readonly DiffFile[];
   readonly conventions?: readonly RepoConvention[];
+  readonly reviewExamples?: readonly ReviewExample[];
 }
 
 export interface TokenUsage {

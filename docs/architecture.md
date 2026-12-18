@@ -71,6 +71,8 @@ Convention sources, ordered by value, cached across runs:
 3. `AGENTS.md` / `CLAUDE.md` in the target repo
 4. Sample of recent merged code
 
+Past review comments go in their own `<past_review_examples>` block, apart from repo conventions, because the code each comment was left on may come from an outside contributor. They are taken only from merged PRs, top-level comments by human accounts with an `OWNER`, `MEMBER`, or `COLLABORATOR` association, never from bots, replies, or secret files. Each keeps only the last lines of its diff hunk, and examples are capped by count and token budget.
+
 Convention files are read from the PR's base commit through the GitHub API, never from the PR head, so a PR cannot rewrite the rules it is reviewed against. They are trimmed to a token budget (`gpt-tokenizer`) and passed to agents and the judge in a separate `<repo_conventions>` block that is treated as data, not instructions.
 
 ## Codebase Context

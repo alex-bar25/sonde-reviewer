@@ -71,6 +71,15 @@ export function redactReviewInput(review: ReviewInput, redact: (text: string) =>
           })),
         }
       : {}),
+    ...(review.reviewExamples !== undefined
+      ? {
+          reviewExamples: review.reviewExamples.map((example) => ({
+            path: example.path,
+            diffHunk: redact(example.diffHunk),
+            comment: redact(example.comment),
+          })),
+        }
+      : {}),
   };
 }
 

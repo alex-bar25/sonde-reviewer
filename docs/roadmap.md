@@ -8,7 +8,7 @@ V1 includes items 1 through 21, built in order so each step produces working, te
 4. [x] Adversarial judge pass, deterministic confidence scoring, and threshold filtering
 5. [x] Specialized agents and path routing
 6. [x] Security: Semgrep and gitleaks integration
-7. [ ] Repo convention extraction (lint/format configs and `AGENTS.md`/`CLAUDE.md` done; past human review comments and recent merged code next)
+7. [ ] Repo convention extraction (lint/format configs, `AGENTS.md`/`CLAUDE.md`, and past maintainer review comments done; recent merged code sample remaining)
 8. [ ] Codebase context graph: symbols, imports, callers/callees, retrieval beyond the diff
 9. [ ] Rendering: summary comment, severity badges, snapshot tests
 10. [ ] Suggestion blocks and paste-ready prompts
