@@ -9,6 +9,7 @@ import { createGitHubClient } from "../github/client.js";
 import { createAiSdkProvider } from "../llm/ai-sdk-adapter.js";
 import { DEFAULT_MAX_COMMENTS, DEFAULT_MIN_CONFIDENCE, reviewPullRequest } from "../review/pipeline.js";
 import { loadAgentPrompts, loadPrompt } from "../review/prompt.js";
+import { CONVENTION_FILE_PATHS, selectConventions } from "../review/style/conventions.js";
 
 const pullRequestPayloadSchema = z.object({
   pull_request: z.object({
@@ -57,6 +58,12 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
     return;
   }
 
+  const conventionFiles = await githubClient.fetchConventionFiles(context, CONVENTION_FILE_PATHS, signal);
+  const conventions = selectConventions(conventionFiles);
+  if (conventions.length > 0) {
+    core.info(`Using repo conventions from: ${conventions.map((convention) => convention.path).join(", ")}`);
+  }
+
   const provider = createAiSdkProvider({
     provider: providerName,
     model,
@@ -71,6 +78,7 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
       title: context.title,
       description: context.description,
       files,
+      conventions,
     },
     agentPrompts,
     judgePrompt,

@@ -71,6 +71,8 @@ Convention sources, ordered by value, cached across runs:
 3. `AGENTS.md` / `CLAUDE.md` in the target repo
 4. Sample of recent merged code
 
+Convention files are read from the PR's base commit through the GitHub API, never from the PR head, so a PR cannot rewrite the rules it is reviewed against. They are trimmed to a token budget (`gpt-tokenizer`) and passed to agents and the judge in a separate `<repo_conventions>` block that is treated as data, not instructions.
+
 ## Codebase Context
 
 `src/review/context` builds a lightweight repo graph using `web-tree-sitter` (AST symbol definitions, imports/exports, identifier-based caller/callee matching, related tests) and `git log` via `execa` for co-change history. It does not attempt compiler-grade cross-file type resolution.

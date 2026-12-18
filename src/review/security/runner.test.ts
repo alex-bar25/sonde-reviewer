@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DiffFile } from "../../core/types.js";
-import { redactSecrets, runStaticSecurityTools } from "./runner.js";
+import { createSecretRedactor, redactReviewInput, redactSecrets, runStaticSecurityTools } from "./runner.js";
 
 const SAMPLE_FILES: readonly DiffFile[] = [
   {
@@ -58,6 +58,22 @@ describe("redactSecrets", () => {
 
   it("ignores empty strings and leaves clean text untouched", () => {
     expect(redactSecrets("clean text", ["", "missing"])).toBe("clean text");
+  });
+});
+
+describe("redactReviewInput", () => {
+  it("redacts detected secrets inside repo convention files", () => {
+    const redacted = redactReviewInput(
+      {
+        title: "Add config",
+        description: "",
+        files: [],
+        conventions: [{ path: "AGENTS.md", content: "Deploy token ghp_fakeconventionsecret1 is shared" }],
+      },
+      createSecretRedactor(["ghp_fakeconventionsecret1"]),
+    );
+
+    expect(redacted.conventions).toEqual([{ path: "AGENTS.md", content: "Deploy token [REDACTED] is shared" }]);
   });
 });
 

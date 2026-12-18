@@ -56,6 +56,23 @@ const MIXED_REVIEW: ReviewInput = {
 };
 
 describe("runCoordinator", () => {
+  it("passes repo conventions to every routed agent", async () => {
+    const provider = new FakeLlmProvider([
+      { kind: "output", value: { findings: [] } },
+      { kind: "output", value: { findings: [] } },
+      { kind: "output", value: { findings: [] } },
+    ]);
+
+    await runCoordinator({
+      provider,
+      review: { ...MIXED_REVIEW, conventions: [{ path: "AGENTS.md", content: "Always use db.sql tagged templates." }] },
+      agentPrompts: AGENT_PROMPTS,
+    });
+
+    expect(provider.calls).toHaveLength(3);
+    expect(provider.calls.every((call) => call.prompt.includes("Always use db.sql tagged templates."))).toBe(true);
+  });
+
   it("runs routed agents in parallel, merges agreeing findings with agentAgreementCount, and sums usage", async () => {
     const provider = new FakeLlmProvider([
       {

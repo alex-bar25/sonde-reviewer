@@ -42,7 +42,16 @@ export function buildReviewUserPrompt(review: ReviewInput): string {
       .map(formatDiffFile),
   ];
 
-  return wrapPromptTag("untrusted_pr_data", sections.join("\n\n"));
+  const prData = wrapPromptTag("untrusted_pr_data", sections.join("\n\n"));
+  const conventions = review.conventions ?? [];
+  if (conventions.length === 0) {
+    return prData;
+  }
+
+  const conventionText = conventions
+    .map((convention) => `File: ${convention.path}\n${convention.content}`)
+    .join("\n\n");
+  return `${wrapPromptTag("repo_conventions", conventionText)}\n\n${prData}`;
 }
 
 export function loadPrompt(name: string, promptsDir?: string): Promise<string> {

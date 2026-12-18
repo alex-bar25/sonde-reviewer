@@ -46,10 +46,16 @@ export interface DiffFile {
   readonly hunks: readonly DiffHunk[];
 }
 
+export interface RepoConvention {
+  readonly path: string;
+  readonly content: string;
+}
+
 export interface ReviewInput {
   readonly title: string;
   readonly description: string;
   readonly files: readonly DiffFile[];
+  readonly conventions?: readonly RepoConvention[];
 }
 
 export interface TokenUsage {
