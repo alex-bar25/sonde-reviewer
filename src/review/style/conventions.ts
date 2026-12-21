@@ -1,5 +1,6 @@
-import { decode, encode } from "gpt-tokenizer";
+import { decode } from "gpt-tokenizer";
 import type { RepoConvention } from "../../core/types.js";
+import { encodeText } from "../tokens.js";
 
 const LINT_AND_FORMAT_CONFIG_FILES = [
   "eslint.config.js",
@@ -62,7 +63,7 @@ export function selectConventions(
     if (remaining <= 0) {
       break;
     }
-    const tokens = encode(file.content);
+    const tokens = encodeText(file.content);
     const limit = Math.min(budget.maxTokensPerFile, remaining);
     if (tokens.length <= limit) {
       selected.push(file);

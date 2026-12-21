@@ -406,6 +406,63 @@ describe("reviewPullRequest", () => {
     expect(judgePrompt).not.toContain("src/generated/api.ts");
   });
 
+  it("judges Semgrep findings in ignored files with their diff, but drops agent findings there", async () => {
+    const [sourceFile] = SAMPLE_REVIEW.files;
+    const minifiedPath = "public/loader.min.js";
+    const provider = new FakeLlmProvider([
+      {
+        kind: "output",
+        value: {
+          findings: [{ file: minifiedPath, line: 3, severity: "low", title: "Guess", body: "Never saw this file." }],
+        },
+      },
+      { kind: "output", value: { findings: [] } },
+      { kind: "output", value: { verdicts: [{ index: 0, score: 90, reason: "Confirmed." }] } },
+    ]);
+
+    const result = await reviewPullRequest({
+      provider,
+      review: {
+        ...SAMPLE_REVIEW,
+        files: [
+          ...SAMPLE_REVIEW.files,
+          { path: minifiedPath, previousPath: null, status: "modified", hunks: sourceFile?.hunks ?? [] },
+        ],
+      },
+      agentPrompts: AGENT_PROMPTS,
+      judgePrompt: "Judge",
+      staticAnalysis: {
+        cwd: "/repo",
+        exec: (binary) =>
+          Promise.resolve({
+            exitCode: 0,
+            stdout: JSON.stringify(
+              binary === "semgrep"
+                ? {
+                    results: [
+                      {
+                        check_id: "eval-injection",
+                        path: minifiedPath,
+                        start: { line: 2 },
+                        extra: { message: "Untrusted input reaches eval.", severity: "ERROR" },
+                      },
+                    ],
+                  }
+                : [],
+            ),
+            stderr: "",
+            timedOut: false,
+            notFound: false,
+          }),
+      },
+    });
+
+    expect(provider.calls[2]?.prompt).toContain(`File: ${minifiedPath}`);
+    expect(result.scoredFindings.map((finding) => [finding.file, finding.line, finding.title])).toEqual([
+      [minifiedPath, 2, "Semgrep: eval-injection"],
+    ]);
+  });
+
   it("suppresses duplicate LLM findings on a line already confirmed by gitleaks", async () => {
     const secretValue = "fake-dup-2";
     const review: ReviewInput = {

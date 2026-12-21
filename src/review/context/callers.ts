@@ -1,5 +1,5 @@
-import { encode } from "gpt-tokenizer";
 import type { CodeSnippet, DiffFile } from "../../core/types.js";
+import { encodeText } from "../tokens.js";
 import type { FileSymbols, SymbolDefinition } from "./symbols.js";
 
 export interface SourceFile {
@@ -111,7 +111,7 @@ export function selectCallerSnippets(input: CallerSearchInput): CodeSnippet[] {
         continue;
       }
       const snippet = callSiteSnippet(site.file, site.line, symbol);
-      const tokens = encode(snippet.content).length;
+      const tokens = encodeText(snippet.content).length;
       if (tokens > remainingTokens) {
         return selected;
       }
