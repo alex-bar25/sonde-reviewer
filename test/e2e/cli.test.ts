@@ -1,4 +1,3 @@
-import { access } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { resolve } from "node:path";
 import { execa } from "execa";
@@ -9,37 +8,26 @@ const CLI_PATH = resolve(ROOT_DIR, "dist/cli.js");
 const ACTION_PATH = resolve(ROOT_DIR, "dist/action.js");
 const APP_PATH = resolve(ROOT_DIR, "dist/app.js");
 
-async function ensureBuiltBundles(): Promise<void> {
-  try {
-    await Promise.all([access(CLI_PATH), access(ACTION_PATH), access(APP_PATH)]);
-  } catch {
-    await execa(process.execPath, [resolve(ROOT_DIR, "scripts/build.mjs")], { cwd: ROOT_DIR });
-  }
-}
+beforeAll(async () => {
+  await execa(process.execPath, [resolve(ROOT_DIR, "scripts/build.mjs")], { cwd: ROOT_DIR });
+});
 
 describe("built bundle e2e", () => {
-  beforeAll(async () => {
-    await ensureBuiltBundles();
-  });
-
   it("lists the eval command in the built CLI help", async () => {
     const result = await execa(CLI_PATH, ["--help"], { cwd: ROOT_DIR });
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toContain("eval");
   });
 
-  it("loads the bundled GitHub Action ESM module without running on import", async () => {
-    const result = await execa(
-      process.execPath,
-      [
-        "--input-type=module",
-        "-e",
-        `import { runAction } from ${JSON.stringify(ACTION_PATH)}; process.stdout.write(typeof runAction);`,
-      ],
-      { cwd: ROOT_DIR },
-    );
-    expect(result.exitCode).toBe(0);
-    expect(result.stdout).toBe("function");
+  it("runs the bundled GitHub Action and fails clearly when required inputs are missing", async () => {
+    const result = await execa(process.execPath, [ACTION_PATH], {
+      cwd: ROOT_DIR,
+      extendEnv: false,
+      env: { PATH: process.env["PATH"] ?? "" },
+      reject: false,
+    });
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout).toContain("::error::Input required and not supplied: github-token");
   });
 
   it("runs the built app entry point cleanly", async () => {
@@ -81,7 +69,6 @@ describe("sonde eval e2e", () => {
   let baseUrl: string;
 
   beforeAll(async () => {
-    await ensureBuiltBundles();
     server = createServer((request, response) => {
       void readJsonBody(request).then((body) => {
         const model = typeof body === "object" && body !== null && "model" in body ? body.model : undefined;

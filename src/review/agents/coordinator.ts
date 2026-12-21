@@ -20,8 +20,8 @@ interface CoordinatorInput {
   readonly provider: LlmProvider;
   readonly review: ReviewInput;
   readonly agentPrompts: AgentPrompts;
-  readonly routing?: RoutingRules;
-  readonly signal?: AbortSignal;
+  readonly routing?: RoutingRules | undefined;
+  readonly signal?: AbortSignal | undefined;
 }
 
 interface CoordinatorOutput {
@@ -97,7 +97,7 @@ export async function runCoordinator(input: CoordinatorInput): Promise<Coordinat
           provider: input.provider,
           review: { ...input.review, files },
           systemPrompt: input.agentPrompts[role],
-          ...(input.signal !== undefined ? { signal: input.signal } : {}),
+          signal: input.signal,
         });
         return { ok: true, role, output };
       } catch (error) {

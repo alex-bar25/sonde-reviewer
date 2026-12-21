@@ -65,13 +65,8 @@ export function filterAndCapFindings(
   findings: readonly ScoredFinding[],
   options: FilterFindingsOptions,
 ): ScoredFinding[] {
-  const limit = Math.max(0, Math.floor(options.maxComments));
-  if (limit === 0) {
-    return [];
-  }
-
   return findings
     .filter((finding) => finding.confidence >= options.minConfidence)
     .toSorted(compareFindings)
-    .slice(0, limit);
+    .slice(0, options.maxComments);
 }

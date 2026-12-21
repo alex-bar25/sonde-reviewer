@@ -47,7 +47,7 @@ export async function runEvalCommand(
     fixtures,
     agentPrompts,
     judgePrompt,
-    ...(signal !== undefined ? { signal } : {}),
+    signal,
   });
 
   return formatEvalReport(report);

@@ -35,6 +35,12 @@ describe("selectConventions", () => {
     expect(contentTokens(selected?.content ?? "")).toBe(10);
   });
 
+  it("keeps files that mention tokenizer special tokens", () => {
+    const file = { path: "AGENTS.md", content: "Never emit <|endoftext|> in prompts." };
+
+    expect(selectConventions([file])).toEqual([file]);
+  });
+
   it("stops adding files once the total token budget is spent", () => {
     const selected = selectConventions(
       [

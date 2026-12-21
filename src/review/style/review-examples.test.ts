@@ -59,6 +59,12 @@ describe("selectReviewExamples", () => {
     });
   });
 
+  it("keeps comments that mention tokenizer special tokens", () => {
+    const examples = selectReviewExamples([comment({ body: "Strip <|endoftext|> here." })]);
+
+    expect(examples.map((example) => example.comment)).toEqual(["Strip <|endoftext|> here."]);
+  });
+
   it("stops at the maximum number of examples, keeping the most recent first", () => {
     const examples = selectReviewExamples(
       [comment({ body: "First." }), comment({ body: "Second." }), comment({ body: "Third." })],

@@ -62,7 +62,7 @@ async function collectFixtureContext(
   const outcome = await collectCodebaseContext({
     cwd: fixture.repoDir,
     files: fixture.files,
-    ...(signal !== undefined ? { signal } : {}),
+    signal,
   });
   if (outcome.note !== undefined) {
     throw new ConfigError(`Codebase context for eval fixture ${fixture.id} is incomplete: ${outcome.note}`);

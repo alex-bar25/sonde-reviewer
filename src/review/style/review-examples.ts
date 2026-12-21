@@ -1,6 +1,6 @@
-import { encode } from "gpt-tokenizer";
 import type { PastReviewComment, ReviewExample } from "../../core/types.js";
 import { isSecretFile } from "../agents/router.js";
+import { encodeText } from "../tokens.js";
 
 const MAINTAINER_ASSOCIATIONS: ReadonlySet<string> = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
 
@@ -43,7 +43,7 @@ export function selectReviewExamples(
       diffHunk: lastLines(comment.diffHunk, budget.maxHunkLines),
       comment: comment.body.trim(),
     };
-    const tokens = encode(example.diffHunk).length + encode(example.comment).length;
+    const tokens = encodeText(example.diffHunk).length + encodeText(example.comment).length;
     if (tokens > remaining) {
       continue;
     }
