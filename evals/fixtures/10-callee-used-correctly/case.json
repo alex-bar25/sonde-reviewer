@@ -1,0 +1,6 @@
+{
+  "id": "10-callee-used-correctly",
+  "title": "Add checkout that charges the order total",
+  "description": "Adds a checkout function that charges the customer's card for the order total.",
+  "expectedFindings": []
+}

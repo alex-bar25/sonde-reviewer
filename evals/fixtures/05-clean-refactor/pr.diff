@@ -11,7 +11,7 @@ index 1111111..2222222 100644
 +const MAX_LIMIT = 100;
 +
 +export function clampLimit(limit: number): number {
-+  if (!Number.isFinite(limit)) {
++  if (Number.isNaN(limit)) {
 +    return MIN_LIMIT;
 +  }
 +  const whole = Math.trunc(limit);
