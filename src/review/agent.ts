@@ -11,7 +11,7 @@ interface ReviewAgentInput {
   readonly provider: LlmProvider;
   readonly review: ReviewInput;
   readonly systemPrompt: string;
-  readonly signal?: AbortSignal;
+  readonly signal?: AbortSignal | undefined;
 }
 
 export interface ReviewAgentOutput {

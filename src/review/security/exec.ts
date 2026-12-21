@@ -1,5 +1,6 @@
 import path from "node:path";
 import { execa } from "execa";
+import { errorMessage } from "../../core/errors.js";
 import type { Finding } from "../../core/types.js";
 
 const TOOL_TIMEOUT_MS = 60_000;
@@ -20,14 +21,14 @@ interface ToolCommandResult {
 export type ToolCommandExecutor = (
   binary: string,
   args: readonly string[],
-  options: { readonly cwd: string; readonly timeoutMs: number; readonly signal?: AbortSignal },
+  options: { readonly cwd: string; readonly timeoutMs: number; readonly signal?: AbortSignal | undefined },
 ) => Promise<ToolCommandResult>;
 
 export interface ToolRunOptions {
   readonly cwd: string;
   readonly binary?: string;
-  readonly signal?: AbortSignal;
-  readonly exec?: ToolCommandExecutor;
+  readonly signal?: AbortSignal | undefined;
+  readonly exec?: ToolCommandExecutor | undefined;
 }
 
 export interface StaticFinding {
@@ -40,7 +41,7 @@ export interface StaticToolReport {
   readonly tool: StaticToolName;
   readonly status: StaticToolStatus;
   readonly findingCount: number;
-  readonly note?: string;
+  readonly note?: string | undefined;
 }
 
 export function normalizeToolPath(filePath: string, cwd?: string): string {
@@ -116,7 +117,7 @@ export async function executeStaticTool<T>(config: ExecuteStaticToolConfig<T>): 
   const result = await executor(config.binary, config.args, {
     cwd: config.options.cwd,
     timeoutMs: TOOL_TIMEOUT_MS,
-    ...(config.options.signal !== undefined ? { signal: config.options.signal } : {}),
+    signal: config.options.signal,
   });
 
   if (result.notFound) {
@@ -138,9 +139,7 @@ export async function executeStaticTool<T>(config: ExecuteStaticToolConfig<T>): 
   try {
     return { tool: config.tool, status: "ok", value: config.parse(result.stdout) };
   } catch (error) {
-    const note =
-      config.safeParseErrorNote ??
-      `Failed to parse ${config.tool} output: ${error instanceof Error ? error.message : "Invalid JSON output"}`;
+    const note = config.safeParseErrorNote ?? `Failed to parse ${config.tool} output: ${errorMessage(error)}`;
     return { tool: config.tool, status: "error", value: config.emptyValue, note };
   }
 }

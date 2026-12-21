@@ -4,7 +4,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
-import { ConfigError, ProviderError } from "../core/errors.js";
+import { ConfigError, errorMessage, ProviderError } from "../core/errors.js";
 import type { GenerateObjectRequest, GenerateObjectResult, LlmProvider } from "./provider.js";
 
 const baseConfigFields = {
@@ -91,8 +91,7 @@ export function createAiSdkProvider(rawConfig: unknown): LlmProvider {
         };
       } catch (error) {
         signal?.throwIfAborted();
-        const message = error instanceof Error ? error.message : "Unknown provider error";
-        throw new ProviderError(`LLM generation failed (${config.provider}): ${message}`, { cause: error });
+        throw new ProviderError(`LLM generation failed (${config.provider}): ${errorMessage(error)}`, { cause: error });
       }
     },
   };

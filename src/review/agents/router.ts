@@ -62,12 +62,16 @@ function buildRoleMatchers(rules?: RoutingRules): Readonly<Record<AgentRole, (fi
   };
 }
 
-export function routeFilesToAgents(files: readonly DiffFile[], rules?: RoutingRules): Map<AgentRole, DiffFile[]> {
+export function selectReviewableFiles(files: readonly DiffFile[], rules?: RoutingRules): DiffFile[] {
   const ignorePatterns = [...DEFAULT_IGNORE_PATTERNS, ...(rules?.ignore ?? [])];
   const isIgnored = compileMatcher(ignorePatterns);
-  const reviewableFiles = files.filter(
+  return files.filter(
     (file) => file.status !== "deleted" && file.hunks.length > 0 && !isSecretFile(file.path) && !isIgnored(file.path),
   );
+}
+
+export function routeFilesToAgents(files: readonly DiffFile[], rules?: RoutingRules): Map<AgentRole, DiffFile[]> {
+  const reviewableFiles = selectReviewableFiles(files, rules);
   const matchers = buildRoleMatchers(rules);
   const routed = new Map<AgentRole, DiffFile[]>();
 
