@@ -83,28 +83,35 @@ export async function reviewPullRequest(input: ReviewPipelineInput): Promise<Rev
 
   const redact = createSecretRedactor(staticOutput.detectedSecrets);
   const redactedReview = redactReviewInput(input.review, redact);
-  const review = { ...redactedReview, files: selectReviewableFiles(redactedReview.files, input.routing) };
+  const reviewableFiles = selectReviewableFiles(redactedReview.files, input.routing);
 
   const coordinated = await runCoordinator({
     provider: input.provider,
-    review,
+    review: { ...redactedReview, files: reviewableFiles },
     agentPrompts: input.agentPrompts,
     routing: input.routing,
     signal: input.signal,
   });
 
-  const validLinesByFile = collectDiffRightLines(review.files);
+  const validLinesByFile = collectDiffRightLines(reviewableFiles);
   const gitleaksLocations = new Set(
     staticOutput.gitleaksFindings.map((item) => locationKey(item.finding.file, item.finding.line)),
   );
-  const candidates = mergeSemgrepCandidates(coordinated.candidates, staticOutput.semgrepFindings, gitleaksLocations)
-    .filter(({ finding }) => validLinesByFile.get(finding.file)?.has(finding.line) ?? false)
-    .map((candidate) => ({ ...candidate, finding: redactFindingText(candidate.finding, redact) }));
+  const agentCandidates = coordinated.candidates.filter(
+    ({ finding }) => validLinesByFile.get(finding.file)?.has(finding.line) ?? false,
+  );
+  const candidates = mergeSemgrepCandidates(agentCandidates, staticOutput.semgrepFindings, gitleaksLocations).map(
+    (candidate) => ({ ...candidate, finding: redactFindingText(candidate.finding, redact) }),
+  );
+  const candidatePaths = new Set(candidates.map(({ finding }) => finding.file));
+  const judgeFiles = redactedReview.files.filter(
+    (file) => reviewableFiles.includes(file) || candidatePaths.has(file.path),
+  );
 
   const judged = await createJudgeScorer({
     provider: input.judgeProvider ?? input.provider,
     systemPrompt: input.judgePrompt,
-  }).score({ review, candidates, signal: input.signal });
+  }).score({ review: { ...redactedReview, files: judgeFiles }, candidates, signal: input.signal });
 
   const gitleaksScored: ScoredFinding[] = staticOutput.gitleaksFindings.map((item) => ({
     ...item.finding,
