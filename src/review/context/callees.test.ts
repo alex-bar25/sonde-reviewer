@@ -112,6 +112,23 @@ describe("selectCalleeSnippets", () => {
     expect(snippets).toEqual([]);
   });
 
+  it("keeps definitions that mention tokenizer special tokens", () => {
+    const source = 'const chargeCard = () => "<|endoftext|>";';
+    const snippets = selectCalleeSnippets({
+      calledNames: CALLED,
+      candidates: [
+        {
+          path: "src/payments.ts",
+          source,
+          symbols: { definitions: [{ name: "chargeCard", startLine: 1, endLine: 1 }], references: [] },
+        },
+      ],
+      visibleLines: new Map(),
+    });
+
+    expect(snippets.map((snippet) => snippet.content)).toEqual([source]);
+  });
+
   it("stops at the maximum number of callees", () => {
     const names = ["one", "two", "three"];
     const snippets = selectCalleeSnippets({

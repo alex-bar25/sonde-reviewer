@@ -1,6 +1,6 @@
-import { encode } from "gpt-tokenizer";
 import { collectDiffRightLines } from "../../core/diff.js";
 import type { CodeSnippet, DiffFile } from "../../core/types.js";
+import { encodeText } from "../tokens.js";
 import type { SourceFile } from "./callers.js";
 import type { FileSymbols, SymbolDefinition } from "./symbols.js";
 
@@ -39,14 +39,10 @@ export function findCalledNames(file: DiffFile, symbols: FileSymbols): CalledNam
 }
 
 function indexDefinitions(candidates: readonly SourceFile[]): Map<string, LocatedDefinition[]> {
-  const byName = new Map<string, LocatedDefinition[]>();
-  const sorted = candidates.toSorted((left, right) => left.path.localeCompare(right.path));
-  for (const file of sorted) {
-    for (const definition of file.symbols.definitions) {
-      byName.set(definition.name, [...(byName.get(definition.name) ?? []), { file, definition }]);
-    }
-  }
-  return byName;
+  const located = candidates
+    .toSorted((left, right) => left.path.localeCompare(right.path))
+    .flatMap((file) => file.symbols.definitions.map((definition) => ({ file, definition })));
+  return Map.groupBy(located, ({ definition }) => definition.name);
 }
 
 function definitionSnippet(located: LocatedDefinition, called: CalledName, maxLines: number): CodeSnippet {
@@ -85,7 +81,7 @@ export function selectCalleeSnippets(input: CalleeSearchInput): CodeSnippet[] {
         continue;
       }
       const snippet = definitionSnippet(located, called, budget.maxLinesPerDefinition);
-      const tokens = encode(snippet.content).length;
+      const tokens = encodeText(snippet.content).length;
       if (selected.length >= budget.maxCallees || tokens > remainingTokens) {
         return selected;
       }
