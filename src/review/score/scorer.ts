@@ -14,7 +14,7 @@ export interface CandidateFinding {
 export interface ScoreFindingsInput {
   readonly review: ReviewInput;
   readonly candidates: readonly CandidateFinding[];
-  readonly signal?: AbortSignal;
+  readonly signal?: AbortSignal | undefined;
 }
 
 export interface ScoreFindingsOutput {

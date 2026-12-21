@@ -1,6 +1,6 @@
 import { Octokit, RequestError } from "octokit";
 import { z } from "zod";
-import { GitHubError } from "../core/errors.js";
+import { errorMessage, GitHubError } from "../core/errors.js";
 import type { DiffFile, PastReviewComment, RepoConvention } from "../core/types.js";
 import type { AnchoredComment } from "./anchor.js";
 import { parsePullRequestDiff } from "./diff.js";
@@ -67,8 +67,7 @@ function wrapGitHubError(action: string, error: unknown): GitHubError {
   if (error instanceof RequestError) {
     return new GitHubError(`${action}: ${error.message}`, error.status, { cause: error });
   }
-  const detail = error instanceof Error ? error.message : "Unknown GitHub API error";
-  return new GitHubError(`${action}: ${detail}`, undefined, { cause: error });
+  return new GitHubError(`${action}: ${errorMessage(error)}`, undefined, { cause: error });
 }
 
 interface RequestOptions {
@@ -197,7 +196,6 @@ export function createGitHubClient(token: string) {
       comments: readonly AnchoredComment[],
       signal?: AbortSignal,
     ): Promise<void> {
-      signal?.throwIfAborted();
       if (comments.length === 0) {
         return;
       }

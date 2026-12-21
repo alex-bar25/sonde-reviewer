@@ -1,4 +1,5 @@
 import { Command } from "commander";
+import { errorMessage } from "../core/errors.js";
 import { runEvalCommand } from "./eval.js";
 
 const controller = new AbortController();
@@ -23,7 +24,6 @@ program
 try {
   await program.parseAsync();
 } catch (error) {
-  const message = error instanceof Error ? error.message : "Unknown sonde error";
-  process.stderr.write(`sonde: ${message}\n`);
+  process.stderr.write(`sonde: ${errorMessage(error)}\n`);
   process.exitCode = 1;
 }

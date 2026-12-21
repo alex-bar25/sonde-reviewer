@@ -11,7 +11,7 @@ import { isSupportedSourceFile, loadSymbolExtractor, type SymbolExtractor } from
 interface CodebaseContextInput {
   readonly cwd: string;
   readonly files: readonly DiffFile[];
-  readonly signal?: AbortSignal;
+  readonly signal?: AbortSignal | undefined;
 }
 
 interface CodebaseContextOutcome {

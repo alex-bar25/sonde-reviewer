@@ -59,8 +59,6 @@ interface SemgrepRunOptions extends ToolRunOptions {
 }
 
 export async function runSemgrep(options: SemgrepRunOptions): Promise<StaticToolOutcome<readonly StaticFinding[]>> {
-  options.signal?.throwIfAborted();
-
   if (options.files.length === 0) {
     return { tool: "semgrep", status: "ok", value: [] };
   }

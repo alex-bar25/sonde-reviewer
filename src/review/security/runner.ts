@@ -14,8 +14,8 @@ import { runSemgrep } from "./semgrep.js";
 export interface StaticSecurityInput {
   readonly cwd: string;
   readonly files: readonly DiffFile[];
-  readonly signal?: AbortSignal;
-  readonly exec?: ToolCommandExecutor;
+  readonly signal?: AbortSignal | undefined;
+  readonly exec?: ToolCommandExecutor | undefined;
 }
 
 interface StaticSecurityOutput {
@@ -70,31 +70,19 @@ export function redactReviewInput(review: ReviewInput, redact: (text: string) =>
         })),
       })),
     })),
-    ...(review.conventions !== undefined
-      ? {
-          conventions: review.conventions.map((convention) => ({
-            path: convention.path,
-            content: redact(convention.content),
-          })),
-        }
-      : {}),
-    ...(review.reviewExamples !== undefined
-      ? {
-          reviewExamples: review.reviewExamples.map((example) => ({
-            path: example.path,
-            diffHunk: redact(example.diffHunk),
-            comment: redact(example.comment),
-          })),
-        }
-      : {}),
-    ...(review.codebaseContext !== undefined
-      ? {
-          codebaseContext: review.codebaseContext.map((snippet) => ({
-            ...snippet,
-            content: redact(snippet.content),
-          })),
-        }
-      : {}),
+    conventions: (review.conventions ?? []).map((convention) => ({
+      path: convention.path,
+      content: redact(convention.content),
+    })),
+    reviewExamples: (review.reviewExamples ?? []).map((example) => ({
+      path: example.path,
+      diffHunk: redact(example.diffHunk),
+      comment: redact(example.comment),
+    })),
+    codebaseContext: (review.codebaseContext ?? []).map((snippet) => ({
+      ...snippet,
+      content: redact(snippet.content),
+    })),
   };
 }
 
@@ -103,7 +91,7 @@ function toToolReport(outcome: StaticToolOutcome<unknown>, findingCount: number)
     tool: outcome.tool,
     status: outcome.status,
     findingCount,
-    ...(outcome.note !== undefined ? { note: outcome.note } : {}),
+    note: outcome.note,
   };
 }
 
@@ -116,11 +104,7 @@ export async function runStaticSecurityTools(input: StaticSecurityInput): Promis
     return EMPTY_STATIC_SECURITY_OUTPUT;
   }
 
-  const toolOptions = {
-    cwd: input.cwd,
-    ...(input.signal !== undefined ? { signal: input.signal } : {}),
-    ...(input.exec !== undefined ? { exec: input.exec } : {}),
-  };
+  const toolOptions = { cwd: input.cwd, signal: input.signal, exec: input.exec };
   const semgrepFiles = targetFiles.filter((file) => isSafeRepoRelativePath(file) && !isSecretFile(file));
 
   const [semgrep, gitleaks] = await Promise.all([

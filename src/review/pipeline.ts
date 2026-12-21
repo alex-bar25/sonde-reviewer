@@ -2,7 +2,7 @@ import { collectDiffRightLines } from "../core/diff.js";
 import { addUsage, type ReviewInput, type ScoredFinding, type TokenUsage } from "../core/types.js";
 import type { LlmProvider } from "../llm/provider.js";
 import { runCoordinator, type AgentFailure } from "./agents/coordinator.js";
-import type { AgentPrompts, RoutingRules } from "./agents/router.js";
+import { selectReviewableFiles, type AgentPrompts, type RoutingRules } from "./agents/router.js";
 import { filterAndCapFindings } from "./score/confidence.js";
 import { createJudgeScorer } from "./score/judge.js";
 import type { CandidateFinding } from "./score/scorer.js";
@@ -31,7 +31,7 @@ export interface ReviewPipelineInput {
   readonly staticAnalysis?: StaticAnalysisOptions;
   readonly minConfidence?: number;
   readonly maxComments?: number;
-  readonly signal?: AbortSignal;
+  readonly signal?: AbortSignal | undefined;
 }
 
 interface ReviewPipelineOutput {
@@ -78,71 +78,50 @@ function mergeSemgrepCandidates(
 export async function reviewPullRequest(input: ReviewPipelineInput): Promise<ReviewPipelineOutput> {
   const staticOutput =
     input.staticAnalysis !== undefined
-      ? await runStaticSecurityTools({
-          ...input.staticAnalysis,
-          files: input.review.files,
-          ...(input.signal !== undefined ? { signal: input.signal } : {}),
-        })
+      ? await runStaticSecurityTools({ ...input.staticAnalysis, files: input.review.files, signal: input.signal })
       : EMPTY_STATIC_SECURITY_OUTPUT;
 
-  const hasSecrets = staticOutput.detectedSecrets.length > 0;
   const redact = createSecretRedactor(staticOutput.detectedSecrets);
-  const redactedReview = hasSecrets ? redactReviewInput(input.review, redact) : input.review;
+  const redactedReview = redactReviewInput(input.review, redact);
+  const review = { ...redactedReview, files: selectReviewableFiles(redactedReview.files, input.routing) };
 
   const coordinated = await runCoordinator({
     provider: input.provider,
-    review: redactedReview,
+    review,
     agentPrompts: input.agentPrompts,
-    ...(input.routing !== undefined ? { routing: input.routing } : {}),
-    ...(input.signal !== undefined ? { signal: input.signal } : {}),
+    routing: input.routing,
+    signal: input.signal,
   });
 
-  const validLinesByFile = collectDiffRightLines(input.review.files);
+  const validLinesByFile = collectDiffRightLines(review.files);
   const gitleaksLocations = new Set(
     staticOutput.gitleaksFindings.map((item) => locationKey(item.finding.file, item.finding.line)),
   );
-  const inDiffAgentCandidates = coordinated.candidates
+  const candidates = mergeSemgrepCandidates(coordinated.candidates, staticOutput.semgrepFindings, gitleaksLocations)
     .filter(({ finding }) => validLinesByFile.get(finding.file)?.has(finding.line) ?? false)
-    .map((candidate) =>
-      hasSecrets ? { ...candidate, finding: redactFindingText(candidate.finding, redact) } : candidate,
-    );
-  const candidatesForJudge = mergeSemgrepCandidates(
-    inDiffAgentCandidates,
-    staticOutput.semgrepFindings,
-    gitleaksLocations,
-  );
+    .map((candidate) => ({ ...candidate, finding: redactFindingText(candidate.finding, redact) }));
 
   const judged = await createJudgeScorer({
     provider: input.judgeProvider ?? input.provider,
     systemPrompt: input.judgePrompt,
-  }).score({
-    review: redactedReview,
-    candidates: candidatesForJudge,
-    ...(input.signal !== undefined ? { signal: input.signal } : {}),
-  });
+  }).score({ review, candidates, signal: input.signal });
 
   const gitleaksScored: ScoredFinding[] = staticOutput.gitleaksFindings.map((item) => ({
     ...item.finding,
     confidence: 100,
     judgeReason: "Confirmed by gitleaks",
   }));
-
-  const combined = [...judged.findings, ...gitleaksScored];
-  const allScored = hasSecrets
-    ? combined.map((finding) => ({
-        ...redactFindingText(finding, redact),
-        judgeReason: redact(finding.judgeReason),
-      }))
-    : combined;
-
-  const keptFindings = filterAndCapFindings(allScored, {
-    minConfidence: input.minConfidence ?? DEFAULT_MIN_CONFIDENCE,
-    maxComments: input.maxComments ?? DEFAULT_MAX_COMMENTS,
-  });
+  const scoredFindings = [...judged.findings, ...gitleaksScored].map((finding) => ({
+    ...redactFindingText(finding, redact),
+    judgeReason: redact(finding.judgeReason),
+  }));
 
   return {
-    findings: keptFindings,
-    scoredFindings: allScored,
+    findings: filterAndCapFindings(scoredFindings, {
+      minConfidence: input.minConfidence ?? DEFAULT_MIN_CONFIDENCE,
+      maxComments: input.maxComments ?? DEFAULT_MAX_COMMENTS,
+    }),
+    scoredFindings,
     usage: addUsage(coordinated.usage, judged.usage),
     agentFailures: coordinated.failures,
     staticToolReports: staticOutput.toolReports,
