@@ -1,4 +1,7 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
+import type { ReviewInput } from "../../core/types.js";
 import { parseGitleaksOutput, runGitleaks } from "./gitleaks.js";
 
 describe("parseGitleaksOutput", () => {
@@ -52,10 +55,12 @@ describe("parseGitleaksOutput", () => {
   });
 });
 
+const EMPTY_REVIEW: ReviewInput = { title: "", description: "", files: [] };
+
 describe("runGitleaks", () => {
   it("degrades gracefully when the gitleaks binary is missing on PATH", async () => {
     const result = await runGitleaks({
-      cwd: process.cwd(),
+      review: EMPTY_REVIEW,
       binary: "sonde-nonexistent-gitleaks-binary-xyz",
     });
 
@@ -68,7 +73,7 @@ describe("runGitleaks", () => {
   it("treats its leak exit code with valid JSON report as findings detected without --redact so secrets can be scrubbed in memory", async () => {
     let capturedArgs: readonly string[] = [];
     const result = await runGitleaks({
-      cwd: "/repo",
+      review: EMPTY_REVIEW,
       exec: (_binary, args) => {
         capturedArgs = args;
         return Promise.resolve({
@@ -97,12 +102,37 @@ describe("runGitleaks", () => {
     expect(result.value.detectedSecrets).toEqual(["fake-key-2"]);
   });
 
+  it("scans a private copy with trusted rules, ignores inline allow comments, and cleans up", async () => {
+    let scanDir = "";
+    let capturedArgs: readonly string[] = [];
+    await runGitleaks({
+      review: EMPTY_REVIEW,
+      exec: (_binary, args, options) => {
+        scanDir = options.cwd;
+        capturedArgs = args;
+        return Promise.resolve({ exitCode: 0, stdout: "[]", stderr: "", timedOut: false, notFound: false });
+      },
+    });
+
+    const root = path.dirname(scanDir);
+    expect(capturedArgs).toEqual(
+      expect.arrayContaining([
+        "--ignore-gitleaks-allow",
+        "--config",
+        path.join(root, "rules", "gitleaks.toml"),
+        "--gitleaks-ignore-path",
+        path.join(root, "rules"),
+      ]),
+    );
+    expect(existsSync(root)).toBe(false);
+  });
+
   it.each([
     { reason: "fails with exit code 1", exitCode: 1, stderr: "unable to load gitleaks config" },
     { reason: "succeeds without writing a report", exitCode: 0, stderr: "" },
   ])("reports an error, not a clean scan, when gitleaks $reason", async ({ exitCode, stderr }) => {
     const result = await runGitleaks({
-      cwd: "/repo",
+      review: EMPTY_REVIEW,
       exec: () => Promise.resolve({ exitCode, stdout: "", stderr, timedOut: false, notFound: false }),
     });
 
@@ -112,7 +142,7 @@ describe("runGitleaks", () => {
   it("reports a partial scan as an error but keeps the secrets it found", async () => {
     const report = [{ RuleID: "api-key", Description: "API key", File: "a.ts", StartLine: 1, Secret: "fake-part-4" }];
     const result = await runGitleaks({
-      cwd: "/repo",
+      review: EMPTY_REVIEW,
       exec: () =>
         Promise.resolve({
           exitCode: 1,
@@ -131,7 +161,7 @@ describe("runGitleaks", () => {
   it("never leaks raw stdout content in error notes when gitleaks JSON parsing fails", async () => {
     const rawSecret = "fake-val-3";
     const result = await runGitleaks({
-      cwd: "/repo",
+      review: EMPTY_REVIEW,
       exec: () =>
         Promise.resolve({
           exitCode: 2,

@@ -59,7 +59,7 @@ afterAll(() => {
   server.close();
 });
 
-describe("fetchConventionFiles", () => {
+describe("fetchBaseFiles", () => {
   it("reads requested convention files from the base commit as raw text and skips files that do not exist", async () => {
     const requests: ContentsRequest[] = [];
     server.use(
@@ -78,7 +78,7 @@ describe("fetchConventionFiles", () => {
     );
 
     const client = createGitHubClient("ghs_fake_token");
-    const files = await client.fetchConventionFiles(CONTEXT, ["eslint.config.mjs", ".prettierrc", "AGENTS.md"]);
+    const files = await client.fetchBaseFiles(CONTEXT, ["eslint.config.mjs", ".prettierrc", "AGENTS.md"]);
 
     expect(files).toEqual([
       { path: "eslint.config.mjs", content: "export default [];" },
@@ -99,7 +99,7 @@ describe("fetchConventionFiles", () => {
 
     const client = createGitHubClient("ghs_fake_token");
 
-    await expect(client.fetchConventionFiles(CONTEXT, ["AGENTS.md"])).resolves.toEqual([]);
+    await expect(client.fetchBaseFiles(CONTEXT, ["AGENTS.md"])).resolves.toEqual([]);
     expect(requests).toHaveLength(1);
   });
 
@@ -111,7 +111,7 @@ describe("fetchConventionFiles", () => {
     );
 
     const client = createGitHubClient("ghs_bad_token");
-    const result = client.fetchConventionFiles(CONTEXT, ["AGENTS.md"]);
+    const result = client.fetchBaseFiles(CONTEXT, ["AGENTS.md"]);
 
     await expect(result).rejects.toBeInstanceOf(GitHubError);
     await expect(result).rejects.toMatchObject({ status: 403 });

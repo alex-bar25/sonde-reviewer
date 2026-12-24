@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { execa } from "execa";
@@ -46,10 +46,16 @@ const server = setupServer(
         }),
   ),
   http.get("https://api.github.com/repos/acme/shop/contents", () =>
-    HttpResponse.json([{ name: "AGENTS.md", type: "file" }]),
+    HttpResponse.json([
+      { name: "AGENTS.md", type: "file" },
+      { name: ".gitleaks.toml", type: "file" },
+    ]),
   ),
   http.get("https://api.github.com/repos/acme/shop/contents/AGENTS.md", () =>
     HttpResponse.text("Delays are in milliseconds."),
+  ),
+  http.get("https://api.github.com/repos/acme/shop/contents/.gitleaks.toml", ({ request }) =>
+    HttpResponse.text(`title = "rules at ${new URL(request.url).searchParams.get("ref") ?? "head"}"`),
   ),
   http.get("https://api.github.com/repos/acme/shop/pulls", () => HttpResponse.json([])),
   http.get("https://api.github.com/repos/acme/shop/pulls/comments", () => HttpResponse.json([])),
@@ -84,8 +90,8 @@ async function writeWorkFile(relativePath: string, content: string): Promise<str
   return target;
 }
 
-async function writeFakeTool(relativePath: string, report: string): Promise<void> {
-  await chmod(await writeWorkFile(relativePath, `#!/bin/sh\necho '${report}'\n`), 0o755);
+async function writeFakeTool(relativePath: string, script: string): Promise<void> {
+  await chmod(await writeWorkFile(relativePath, `#!/bin/sh\n${script}\n`), 0o755);
 }
 
 beforeAll(async () => {
@@ -98,9 +104,12 @@ beforeAll(async () => {
   await execa("git", ["init", "--quiet"], { cwd: repoDir });
   vi.spyOn(process, "cwd").mockReturnValue(repoDir);
 
-  await writeFakeTool(`cache/gitleaks/8.30.1/${process.arch}/gitleaks`, "[]");
+  await writeFakeTool(
+    `cache/gitleaks/8.30.1/${process.arch}/gitleaks`,
+    `cp ../rules/gitleaks.toml '${workDir}/used-rules.toml'; echo '[]'`,
+  );
   await writeWorkFile(`cache/gitleaks/8.30.1/${process.arch}.complete`, "");
-  await writeFakeTool("bin/semgrep", '{"results":[]}');
+  await writeFakeTool("bin/semgrep", `echo '{"results":[]}'`);
 
   vi.stubEnv("PATH", `${path.join(workDir, "bin")}${path.delimiter}${process.env["PATH"] ?? ""}`);
   vi.stubEnv("RUNNER_TOOL_CACHE", path.join(workDir, "cache"));
@@ -145,6 +154,12 @@ describe("runAction", () => {
         ],
       },
     ]);
+  });
+
+  it("scans for secrets with the gitleaks rules from the base commit", async () => {
+    await runAction();
+
+    expect(await readFile(path.join(workDir, "used-rules.toml"), "utf8")).toBe('title = "rules at basesha"');
   });
 
   it("skips draft pull requests without calling the model or posting", async () => {

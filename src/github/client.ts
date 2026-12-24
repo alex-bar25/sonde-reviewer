@@ -118,14 +118,14 @@ export function createGitHubClient(token: string) {
       });
     },
 
-    fetchConventionFiles(
+    fetchBaseFiles(
       context: PullRequestContext,
       paths: readonly string[],
       signal?: AbortSignal,
     ): Promise<RepoConvention[]> {
       const location = { owner: context.owner, repo: context.repo, ref: context.baseSha };
 
-      return callGitHub(`Failed to fetch repo conventions at ${context.baseSha}`, signal, async (options) => {
+      return callGitHub(`Failed to fetch base branch files at ${context.baseSha}`, signal, async (options) => {
         const root = await octokit.rest.repos.getContent({ ...location, path: "", ...options });
         const rootFiles = new Set(
           rootEntriesSchema
