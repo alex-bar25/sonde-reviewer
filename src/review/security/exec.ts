@@ -26,7 +26,7 @@ export type ToolCommandExecutor = (
 
 export interface ToolRunOptions {
   readonly cwd: string;
-  readonly binary?: string;
+  readonly binary?: string | undefined;
   readonly signal?: AbortSignal | undefined;
   readonly exec?: ToolCommandExecutor | undefined;
 }

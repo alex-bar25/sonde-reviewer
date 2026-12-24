@@ -39,6 +39,7 @@ interface ReviewPipelineOutput {
   readonly scoredFindings: readonly ScoredFinding[];
   readonly usage: TokenUsage;
   readonly agentFailures: readonly AgentFailure[];
+  readonly codebaseContextOmitted: boolean;
   readonly staticToolReports: readonly StaticToolReport[];
 }
 
@@ -75,6 +76,13 @@ function mergeSemgrepCandidates(
   return [...byLocation.values()];
 }
 
+function isSecretScanMissing(input: ReviewPipelineInput, reports: readonly StaticToolReport[]): boolean {
+  return (
+    input.staticAnalysis !== undefined &&
+    !reports.some((report) => report.tool === "gitleaks" && report.status === "ok")
+  );
+}
+
 export async function reviewPullRequest(input: ReviewPipelineInput): Promise<ReviewPipelineOutput> {
   const staticOutput =
     input.staticAnalysis !== undefined
@@ -82,7 +90,12 @@ export async function reviewPullRequest(input: ReviewPipelineInput): Promise<Rev
       : EMPTY_STATIC_SECURITY_OUTPUT;
 
   const redact = createSecretRedactor(staticOutput.detectedSecrets);
-  const redactedReview = redactReviewInput(input.review, redact);
+  const hasCodebaseContext = (input.review.codebaseContext ?? []).length > 0;
+  const codebaseContextOmitted = hasCodebaseContext && isSecretScanMissing(input, staticOutput.toolReports);
+  const redactedReview = redactReviewInput(
+    codebaseContextOmitted ? { ...input.review, codebaseContext: [] } : input.review,
+    redact,
+  );
   const reviewableFiles = selectReviewableFiles(redactedReview.files, input.routing);
 
   const coordinated = await runCoordinator({
@@ -131,6 +144,7 @@ export async function reviewPullRequest(input: ReviewPipelineInput): Promise<Rev
     scoredFindings,
     usage: addUsage(coordinated.usage, judged.usage),
     agentFailures: coordinated.failures,
+    codebaseContextOmitted,
     staticToolReports: staticOutput.toolReports,
   };
 }

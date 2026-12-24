@@ -33,8 +33,9 @@ Known gaps found after step 6. Each names the step that should close it.
 - [ ] Re-running on `synchronize` posts duplicate inline comments. Update or skip prior comments (step 9 for the Action, step 14 for the App).
 - [ ] Agent findings are merged by `file:line`, so two different bugs on one line collapse into one. Merge by location and title or category (step 9).
 - [ ] Static tool notes and agent failures only reach the Action log. Show them in the summary comment (step 9).
-- [ ] gitleaks runs `dir .` over the whole checkout and filters to diff lines afterward. Limit the scan to changed files or the PR commit range (step 8).
-- [ ] The Action does not install Semgrep or gitleaks, and GitHub-hosted runners do not ship them, so both report `unavailable`. Add pinned, checksum-verified setup or document it (step 22 at the latest).
+- [ ] gitleaks runs `dir .` over the whole checkout and filters to diff lines afterward. Limit the scan to the files that reach prompts: changed files and codebase context (step 8).
+- [ ] gitleaks honors `.gitleaks.toml`, `.gitleaksignore`, and `gitleaks:allow` from the PR checkout, so a PR can hide a secret from the scan. Use trusted config from the base branch (step 11).
+- [ ] The Action does not install Semgrep, and GitHub-hosted runners do not ship it, so it reports `unavailable`. Add pinned setup or document it (step 22 at the latest).
 - [ ] `sonde eval` drops agent failures, so a failing agent silently lowers recall. Report failures per case (step 20).
 - [ ] `sonde eval` scores only findings that pass the threshold. Add precision and recall per threshold for calibration (step 20).
 - [ ] The eval set is saturated: all 10 fixtures pass on both `claude-haiku-5-5` and `claude-opus-5-5`, so it cannot show whether a prompt change helps. Add harder fixtures, including near-miss clean cases (step 20).

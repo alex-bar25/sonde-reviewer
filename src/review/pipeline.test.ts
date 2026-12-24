@@ -136,6 +136,7 @@ describe("reviewPullRequest", () => {
       scoredFindings: [],
       usage: { inputTokens: 190, outputTokens: 20 },
       agentFailures: [],
+      codebaseContextOmitted: false,
       staticToolReports: [],
     });
     expect(judgeProvider.calls).toHaveLength(0);
@@ -368,6 +369,75 @@ describe("reviewPullRequest", () => {
     expect(provider.calls[2]?.prompt).toContain("Found credential [REDACTED]");
     expect(provider.calls[2]?.prompt).not.toContain(secretValue);
     expect(result.findings.map((finding) => finding.body)).toEqual(["Found credential [REDACTED]"]);
+  });
+
+  it.each([
+    { status: "is missing", notFound: true, timedOut: false },
+    { status: "times out", notFound: false, timedOut: true },
+  ])("leaves codebase context out of every prompt when gitleaks $status", async ({ notFound, timedOut }) => {
+    const snippet = { path: "src/other.ts", startLine: 1, content: "outsideTheDiff();", reason: "Calls find." };
+    const provider = new FakeLlmProvider([
+      {
+        kind: "output",
+        value: {
+          findings: [
+            { file: "src/users.ts", line: 2, severity: "high", title: "SQL injection", body: "Use parameters." },
+          ],
+        },
+      },
+      { kind: "output", value: { findings: [] } },
+      { kind: "output", value: { verdicts: [{ index: 0, score: 90, reason: "Confirmed." }] } },
+    ]);
+
+    const result = await reviewPullRequest({
+      provider,
+      review: { ...SAMPLE_REVIEW, codebaseContext: [snippet] },
+      agentPrompts: AGENT_PROMPTS,
+      judgePrompt: "Judge",
+      staticAnalysis: {
+        cwd: "/repo",
+        exec: (binary) =>
+          Promise.resolve(
+            binary === "semgrep"
+              ? { exitCode: 0, stdout: '{"results":[]}', stderr: "", timedOut: false, notFound: false }
+              : { exitCode: undefined, stdout: "", stderr: "", timedOut, notFound },
+          ),
+      },
+    });
+
+    expect(provider.calls).toHaveLength(3);
+    expect(provider.calls.filter((call) => call.prompt.includes("outsideTheDiff"))).toEqual([]);
+    expect(result.codebaseContextOmitted).toBe(true);
+    expect(result.findings).toHaveLength(1);
+  });
+
+  it("keeps codebase context when the gitleaks scan succeeds", async () => {
+    const snippet = { path: "src/other.ts", startLine: 1, content: "outsideTheDiff();", reason: "Calls find." };
+    const provider = new FakeLlmProvider([
+      { kind: "output", value: { findings: [] } },
+      { kind: "output", value: { findings: [] } },
+    ]);
+    const binaries: string[] = [];
+
+    const result = await reviewPullRequest({
+      provider,
+      review: { ...SAMPLE_REVIEW, codebaseContext: [snippet] },
+      agentPrompts: AGENT_PROMPTS,
+      judgePrompt: "Judge",
+      staticAnalysis: {
+        cwd: "/repo",
+        gitleaksBinary: "/tools/gitleaks",
+        exec: (binary) => {
+          binaries.push(binary);
+          const stdout = binary === "semgrep" ? '{"results":[]}' : "[]";
+          return Promise.resolve({ exitCode: 0, stdout, stderr: "", timedOut: false, notFound: false });
+        },
+      },
+    });
+
+    expect(binaries.toSorted()).toEqual(["/tools/gitleaks", "semgrep"]);
+    expect(provider.calls.every((call) => call.prompt.includes("outsideTheDiff"))).toBe(true);
+    expect(result.codebaseContextOmitted).toBe(false);
   });
 
   it("leaves ignored files such as lockfiles out of the judge prompt", async () => {

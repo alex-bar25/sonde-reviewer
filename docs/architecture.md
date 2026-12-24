@@ -59,7 +59,7 @@ Implemented behind a `Scorer` interface (`src/review/score`):
 
 - Single adversarial judge pass in a fresh context (no access to the reviewer agent's reasoning) that attempts to refute each candidate finding and outputs a 0-100 score and short reason. Do not add a separate LLM verifier pass before the judge; reserve second-stage verification for sandbox execution (verified fixes and proof-by-test).
 - Deterministic signal adjustments: static tool corroboration, multi-agent agreement, changed-line anchoring, and repo feedback weights.
-- Static tools (Semgrep, gitleaks) run from `PATH` via `execa`. Missing binaries degrade gracefully with a note and are checked by `sonde doctor`.
+- Static tools (Semgrep, gitleaks) run via `execa`. The Action installs a pinned, checksum-verified gitleaks on Linux and macOS with `@actions/tool-cache`; otherwise both tools come from `PATH`. Missing binaries degrade gracefully with a note and are checked by `sonde doctor`.
 - Findings below threshold are dropped and total inline comments are capped.
 - Thresholds are tuned on `evals/`. Post-v1: an optional learned `Scorer` trained on eval and feedback data.
 
@@ -85,6 +85,7 @@ Convention files are read from the PR's base commit through the GitHub API, neve
 - Built once, updated incrementally per commit, and cached (`@actions/cache` for Action installs).
 - Files excluded by `.gitignore` (listed with `git ls-files --exclude-standard`), config globs (`picomatch`), or secret patterns (e.g., `.env`) never enter the graph or prompts.
 - Only regular files are read. Symlinks are skipped so PR content cannot pull files from outside the checkout into prompts.
+- Snippets reach prompts only after a successful gitleaks scan. If gitleaks is missing, fails, or times out, detected secrets cannot be redacted, so the pipeline leaves all codebase context out and reports it.
 - Snippets go into their own `<codebase_context>` prompt block, marked untrusted because they come from the PR checkout.
 - Grammars come from `@vscode/tree-sitter-wasm` (prebuilt, no install scripts). The build copies them and the `web-tree-sitter` runtime into `dist/wasm`.
 - Built so far, for TypeScript, TSX, and JavaScript:
