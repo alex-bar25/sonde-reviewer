@@ -99,6 +99,25 @@ describe("runGitleaks", () => {
     expect(result.status).toBe("error");
   });
 
+  it("reports a partial scan as an error but keeps the secrets it found", async () => {
+    const report = [{ RuleID: "api-key", Description: "API key", File: "a.ts", StartLine: 1, Secret: "fake-part-4" }];
+    const result = await runGitleaks({
+      cwd: "/repo",
+      exec: () =>
+        Promise.resolve({
+          exitCode: 1,
+          stdout: JSON.stringify(report),
+          stderr: "partial scan completed",
+          timedOut: false,
+          notFound: false,
+        }),
+    });
+
+    expect(result.status).toBe("error");
+    expect(result.value.detectedSecrets).toEqual(["fake-part-4"]);
+    expect(result.value.findings).toHaveLength(1);
+  });
+
   it("never leaks raw stdout content in error notes when gitleaks JSON parsing fails", async () => {
     const rawSecret = "fake-val-3";
     const result = await runGitleaks({

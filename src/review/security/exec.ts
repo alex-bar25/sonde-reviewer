@@ -99,6 +99,7 @@ interface ExecuteStaticToolConfig<T> {
   readonly options: ToolRunOptions;
   readonly isAcceptableResult: (result: ToolCommandResult) => boolean;
   readonly parse: (stdout: string) => T;
+  readonly recoverPartial?: (stdout: string) => T;
   readonly emptyValue: T;
   readonly safeParseErrorNote?: string;
 }
@@ -133,7 +134,8 @@ export async function executeStaticTool<T>(config: ExecuteStaticToolConfig<T>): 
   }
   if (!config.isAcceptableResult(result)) {
     const detail = result.stderr.trim() || `exit code ${String(result.exitCode ?? "unknown")}`;
-    return { tool: config.tool, status: "error", value: config.emptyValue, note: `${config.tool} failed: ${detail}` };
+    const value = config.recoverPartial?.(result.stdout) ?? config.emptyValue;
+    return { tool: config.tool, status: "error", value, note: `${config.tool} failed: ${detail}` };
   }
 
   try {

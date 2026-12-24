@@ -51,6 +51,14 @@ export function parseGitleaksOutput(rawJson: string, cwd?: string): ParsedGitlea
   };
 }
 
+function recoverPartialReport(stdout: string, cwd: string): ParsedGitleaksOutput {
+  try {
+    return parseGitleaksOutput(stdout, cwd);
+  } catch {
+    return EMPTY_GITLEAKS_OUTPUT;
+  }
+}
+
 export function runGitleaks(options: ToolRunOptions): Promise<StaticToolOutcome<ParsedGitleaksOutput>> {
   return executeStaticTool({
     tool: "gitleaks",
@@ -69,6 +77,7 @@ export function runGitleaks(options: ToolRunOptions): Promise<StaticToolOutcome<
     options,
     isAcceptableResult: (result) => result.exitCode === 0 || result.exitCode === LEAKS_FOUND_EXIT_CODE,
     parse: (stdout) => parseGitleaksOutput(stdout, options.cwd),
+    recoverPartial: (stdout) => recoverPartialReport(stdout, options.cwd),
     emptyValue: EMPTY_GITLEAKS_OUTPUT,
     safeParseErrorNote: "Failed to parse gitleaks JSON output",
   });
