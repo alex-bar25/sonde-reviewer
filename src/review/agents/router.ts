@@ -1,5 +1,6 @@
 import picomatch from "picomatch";
 import type { DiffFile } from "../../core/types.js";
+import { isSecretFile } from "../secret-files.js";
 
 const AGENT_ROLES = ["frontend", "backend", "security"] as const;
 export type AgentRole = (typeof AGENT_ROLES)[number];
@@ -9,10 +10,6 @@ export interface RoutingRules {
   readonly ignore?: readonly string[];
   readonly agents?: Readonly<Partial<Record<AgentRole, readonly string[]>>>;
 }
-
-const DEFAULT_SECRET_PATTERNS = ["**/.env", "**/.env.*", "**/*.pem", "**/*.key"];
-const ALLOWED_ENV_TEMPLATES = ["**/.env.example", "**/.env.sample"];
-export const isSecretFile = picomatch(DEFAULT_SECRET_PATTERNS, { dot: true, ignore: ALLOWED_ENV_TEMPLATES });
 
 const DEFAULT_IGNORE_PATTERNS = [
   "**/pnpm-lock.yaml",

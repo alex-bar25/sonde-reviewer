@@ -1,0 +1,164 @@
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { execa } from "execa";
+import { http, HttpResponse } from "msw";
+import { setupServer } from "msw/node";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+
+const PULL_URL = "https://api.github.com/repos/acme/shop/pulls/7";
+const RETRY_SOURCE = "export function scheduleRetry(seconds: number): number {\n  return seconds * 1000;\n}\n";
+const RAW_DIFF = `diff --git a/src/retry.ts b/src/retry.ts
+index 1111111..2222222 100644
+--- a/src/retry.ts
++++ b/src/retry.ts
+@@ -1,3 +1,3 @@
+ export function scheduleRetry(seconds: number): number {
+-  return seconds;
++  return seconds * 1000;
+ }
+`;
+
+let workDir: string;
+let isDraft = false;
+let llmRequests: string[] = [];
+let postedReviews: unknown[] = [];
+let runAction: () => Promise<void>;
+
+function llmAnswer(requestBody: string): unknown {
+  if (requestBody.includes("adversarial code review judge")) {
+    return { verdicts: [{ index: 0, score: 92, reason: "The caller passes milliseconds." }] };
+  }
+  const finding = { file: "src/retry.ts", line: 2, severity: "high", title: "Unit change", body: "Callers pass ms." };
+  return { findings: [finding] };
+}
+
+const server = setupServer(
+  http.get(PULL_URL, ({ request }) =>
+    request.headers.get("accept")?.includes("diff") === true
+      ? HttpResponse.text(RAW_DIFF)
+      : HttpResponse.json({
+          title: "Use seconds",
+          body: null,
+          draft: isDraft,
+          head: { sha: "headsha" },
+          base: { sha: "basesha" },
+        }),
+  ),
+  http.get("https://api.github.com/repos/acme/shop/contents", () =>
+    HttpResponse.json([{ name: "AGENTS.md", type: "file" }]),
+  ),
+  http.get("https://api.github.com/repos/acme/shop/contents/AGENTS.md", () =>
+    HttpResponse.text("Delays are in milliseconds."),
+  ),
+  http.get("https://api.github.com/repos/acme/shop/pulls", () => HttpResponse.json([])),
+  http.get("https://api.github.com/repos/acme/shop/pulls/comments", () => HttpResponse.json([])),
+  http.post(`${PULL_URL}/reviews`, async ({ request }) => {
+    postedReviews.push(await request.json());
+    return HttpResponse.json({ id: 1 });
+  }),
+  http.post("https://llm.test/v1/chat/completions", async ({ request }) => {
+    const body = await request.text();
+    llmRequests.push(body);
+    return HttpResponse.json({
+      id: "c1",
+      object: "chat.completion",
+      created: 0,
+      model: "test-model",
+      choices: [
+        {
+          index: 0,
+          finish_reason: "stop",
+          message: { role: "assistant", content: JSON.stringify(llmAnswer(body)) },
+        },
+      ],
+      usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+    });
+  }),
+);
+
+async function writeWorkFile(relativePath: string, content: string): Promise<string> {
+  const target = path.join(workDir, relativePath);
+  await mkdir(path.dirname(target), { recursive: true });
+  await writeFile(target, content);
+  return target;
+}
+
+async function writeFakeTool(relativePath: string, report: string): Promise<void> {
+  await chmod(await writeWorkFile(relativePath, `#!/bin/sh\necho '${report}'\n`), 0o755);
+}
+
+beforeAll(async () => {
+  server.listen({ onUnhandledFrame: "error" });
+  workDir = await mkdtemp(path.join(tmpdir(), "sonde-action-"));
+
+  const repoDir = path.join(workDir, "repo");
+  await writeWorkFile("repo/src/retry.ts", RETRY_SOURCE);
+  await writeWorkFile("repo/src/jobs.ts", 'import { scheduleRetry } from "./retry";\nscheduleRetry(5000);\n');
+  await execa("git", ["init", "--quiet"], { cwd: repoDir });
+  vi.spyOn(process, "cwd").mockReturnValue(repoDir);
+
+  await writeFakeTool(`cache/gitleaks/8.30.1/${process.arch}/gitleaks`, "[]");
+  await writeWorkFile(`cache/gitleaks/8.30.1/${process.arch}.complete`, "");
+  await writeFakeTool("bin/semgrep", '{"results":[]}');
+
+  vi.stubEnv("PATH", `${path.join(workDir, "bin")}${path.delimiter}${process.env["PATH"] ?? ""}`);
+  vi.stubEnv("RUNNER_TOOL_CACHE", path.join(workDir, "cache"));
+  vi.stubEnv("GITHUB_REPOSITORY", "acme/shop");
+  vi.stubEnv("GITHUB_EVENT_PATH", await writeWorkFile("event.json", '{"pull_request":{"number":7}}'));
+  vi.stubEnv("INPUT_GITHUB-TOKEN", "fake-token");
+  vi.stubEnv("INPUT_PROVIDER", "openai-compatible");
+  vi.stubEnv("INPUT_MODEL", "test-model");
+  vi.stubEnv("INPUT_API-KEY", "fake-key");
+  vi.stubEnv("INPUT_BASE-URL", "https://llm.test/v1");
+  ({ runAction } = await import("../../src/action/run.js"));
+});
+
+afterEach(() => {
+  isDraft = false;
+  llmRequests = [];
+  postedReviews = [];
+});
+
+afterAll(async () => {
+  server.close();
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await rm(workDir, { recursive: true, force: true });
+});
+
+describe("runAction", () => {
+  it("reviews the pull request with conventions and codebase context, then posts the finding", async () => {
+    await runAction();
+
+    expect(llmRequests).toHaveLength(3);
+    expect(llmRequests.filter((body) => body.includes("Delays are in milliseconds."))).toHaveLength(3);
+    expect(llmRequests.filter((body) => body.includes("scheduleRetry(5000)"))).toHaveLength(3);
+    expect(postedReviews).toEqual([
+      {
+        commit_id: "headsha",
+        event: "COMMENT",
+        comments: [
+          { path: "src/retry.ts", line: 2, side: "RIGHT", body: "**[HIGH] Unit change**\n\nCallers pass ms." },
+        ],
+      },
+    ]);
+  });
+
+  it("skips draft pull requests without calling the model or posting", async () => {
+    isDraft = true;
+
+    await runAction();
+
+    expect(llmRequests).toEqual([]);
+    expect(postedReviews).toEqual([]);
+  });
+
+  it("rejects thresholds outside 0 to 100", async () => {
+    vi.stubEnv("INPUT_MIN-CONFIDENCE", "101");
+
+    await expect(runAction()).rejects.toThrow("Invalid min-confidence or max-comments action input");
+
+    vi.stubEnv("INPUT_MIN-CONFIDENCE", "");
+  });
+});

@@ -1,7 +1,7 @@
 import { collectDiffRightLines } from "../../core/diff.js";
 import type { CodeSnippet, DiffFile } from "../../core/types.js";
 import { encodeText } from "../tokens.js";
-import type { SourceFile } from "./callers.js";
+import type { SourceFile } from "./source-files.js";
 import type { ResolvedImport } from "./imports.js";
 import type { FileSymbols, SymbolDefinition } from "./symbols.js";
 

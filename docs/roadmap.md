@@ -39,4 +39,5 @@ Known gaps found after step 6. Each names the step that should close it.
 - [ ] `sonde eval` drops agent failures, so a failing agent silently lowers recall. Report failures per case (step 20).
 - [ ] `sonde eval` scores only findings that pass the threshold. Add precision and recall per threshold for calibration (step 20).
 - [ ] The eval set is saturated: fixtures 01 to 10 all pass on both `claude-haiku-5-5` and `claude-opus-5-5`, so it cannot show whether a prompt change helps. Add harder fixtures, including near-miss clean cases (step 20).
+- [ ] `openai-compatible` providers never receive the output schema: the AI SDK drops it unless `supportsStructuredOutputs` is set, while `capabilities()` reports `structuredOutput: true`. Decide per endpoint and report it correctly (step 16).
 - [ ] LLM requests set no timeout of their own, so they rely on Node `fetch` defaults (300 s for headers and for the body) and 2 retries. One stalled call can hold a review for about 15 minutes. Add an explicit request timeout (step 15).

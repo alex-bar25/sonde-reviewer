@@ -1,19 +1,8 @@
-import type { CodeSnippet, DiffFile } from "../../core/types.js";
+import type { CodeSnippet } from "../../core/types.js";
 import { encodeText } from "../tokens.js";
-import type { ResolvedImport } from "./imports.js";
-import type { FileSymbols, SymbolDefinition, SymbolReference } from "./symbols.js";
-
-export interface SourceFile {
-  readonly path: string;
-  readonly source: string;
-  readonly symbols: FileSymbols;
-  readonly imports: ReadonlyMap<string, ResolvedImport>;
-}
-
-export interface ChangedSymbol {
-  readonly name: string;
-  readonly path: string;
-}
+import type { ChangedSymbol } from "./changed-symbols.js";
+import type { SourceFile } from "./source-files.js";
+import type { SymbolReference } from "./symbols.js";
 
 type CallMatch = "confirmed" | "possible" | "unrelated";
 
@@ -36,41 +25,6 @@ interface CallerSearchInput {
 
 const DEFAULT_CALLER_BUDGET: CallerBudget = { maxCallersPerSymbol: 3, maxTotalTokens: 3000 };
 const CONTEXT_RADIUS = 3;
-
-function changedAnchorLines(file: DiffFile): Set<number> {
-  const lines = new Set<number>();
-  for (const hunk of file.hunks) {
-    let previousNewLine = hunk.newStart;
-    for (const entry of hunk.lines) {
-      if (entry.newLine === null) {
-        lines.add(previousNewLine);
-        continue;
-      }
-      previousNewLine = entry.newLine;
-      if (entry.type === "add") {
-        lines.add(entry.newLine);
-      }
-    }
-  }
-  return lines;
-}
-
-function span(definition: SymbolDefinition): number {
-  return definition.endLine - definition.startLine;
-}
-
-export function findChangedDefinitions(file: DiffFile, symbols: FileSymbols): SymbolDefinition[] {
-  const changed = new Set<SymbolDefinition>();
-  for (const line of changedAnchorLines(file)) {
-    const [innermost] = symbols.definitions
-      .filter((definition) => definition.startLine <= line && line <= definition.endLine)
-      .toSorted((left, right) => span(left) - span(right));
-    if (innermost !== undefined) {
-      changed.add(innermost);
-    }
-  }
-  return symbols.definitions.filter((definition) => changed.has(definition));
-}
 
 function callSiteSnippet({ file, reference }: CallSite, symbol: ChangedSymbol): CodeSnippet {
   const { line, name } = reference;

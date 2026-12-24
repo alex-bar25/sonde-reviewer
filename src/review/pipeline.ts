@@ -7,14 +7,8 @@ import { filterAndCapFindings } from "./score/confidence.js";
 import { createJudgeScorer } from "./score/judge.js";
 import type { CandidateFinding } from "./score/scorer.js";
 import type { StaticFinding, StaticToolReport } from "./security/exec.js";
-import {
-  createSecretRedactor,
-  EMPTY_STATIC_SECURITY_OUTPUT,
-  redactFindingText,
-  redactReviewInput,
-  runStaticSecurityTools,
-  type StaticSecurityInput,
-} from "./security/runner.js";
+import { createSecretRedactor, redactFindingText, redactReviewInput } from "./security/redact.js";
+import { EMPTY_STATIC_SECURITY_OUTPUT, runStaticSecurityTools, type StaticSecurityInput } from "./security/runner.js";
 
 export const DEFAULT_MIN_CONFIDENCE = 70;
 export const DEFAULT_MAX_COMMENTS = 10;
@@ -34,7 +28,7 @@ export interface ReviewPipelineInput {
   readonly signal?: AbortSignal | undefined;
 }
 
-interface ReviewPipelineOutput {
+export interface ReviewPipelineOutput {
   readonly findings: readonly ScoredFinding[];
   readonly scoredFindings: readonly ScoredFinding[];
   readonly usage: TokenUsage;

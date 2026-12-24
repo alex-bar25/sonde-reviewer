@@ -232,6 +232,7 @@ describe("buildReviewUserPrompt codebase context", () => {
 describe("loadPrompt and loadAgentPrompts", () => {
   it("loads the versioned specialized agent and judge markdown prompts from prompts/", async () => {
     const [agents, judge] = await Promise.all([loadAgentPrompts(), loadPrompt("judge")]);
+    expect(Object.values(agents).filter((prompt) => prompt.includes("{{shared_agent_rules}}"))).toEqual([]);
     expect(agents.frontend).toContain("<untrusted_pr_data>");
     expect(agents.backend).toContain("<untrusted_pr_data>");
     expect(agents.security).toContain("<untrusted_pr_data>");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DiffFile, DiffLine } from "../../core/types.js";
-import type { SourceFile } from "./callers.js";
+import type { SourceFile } from "./source-files.js";
 import { findCalledNames, selectCalleeSnippets } from "./callees.js";
 import type { FileSymbols, SymbolDefinition } from "./symbols.js";
 

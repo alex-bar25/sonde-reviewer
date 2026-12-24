@@ -214,3 +214,5 @@ export function createGitHubClient(token: string) {
     },
   };
 }
+
+export type GitHubClient = ReturnType<typeof createGitHubClient>;
