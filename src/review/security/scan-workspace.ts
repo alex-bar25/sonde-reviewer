@@ -37,16 +37,27 @@ function removedText(file: DiffFile): string {
     .join("\n");
 }
 
-function canKeepPath(file: DiffFile): boolean {
-  return isSafeRepoRelativePath(file.path) && path.posix.normalize(file.path) !== IGNORE_FILE;
+function canAffectRules(filePath: string, rules: GitleaksRules): boolean {
+  return path.posix.normalize(filePath) === IGNORE_FILE || (rules.config?.includes(filePath) ?? false);
 }
 
-function textsWithoutPath(review: ReviewInput, files: readonly DiffFile[]): string[] {
+async function tryWriteAtPath(contentDir: string, file: DiffFile): Promise<boolean> {
+  const target = path.join(contentDir, file.path);
+  try {
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, newSideText(file), { flag: "wx" });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function textsWithoutPath(review: ReviewInput, files: readonly DiffFile[], unplaced: readonly DiffFile[]): string[] {
   return [
     review.title,
     review.description,
     ...files.map(removedText),
-    ...files.filter((file) => !canKeepPath(file)).map(newSideText),
+    ...unplaced.map(newSideText),
     ...(review.conventions ?? []).map((convention) => convention.content),
     ...(review.reviewExamples ?? []).flatMap((example) => [example.diffHunk, example.comment]),
     ...(review.codebaseContext ?? []).map((snippet) => snippet.content),
@@ -61,16 +72,18 @@ async function writeRules(rulesDir: string, configPath: string, rules: GitleaksR
   }
 }
 
-async function writeContent(contentDir: string, review: ReviewInput): Promise<void> {
+async function writeContent(contentDir: string, review: ReviewInput, rules: GitleaksRules): Promise<void> {
   const files = review.files.filter((file) => file.status !== "deleted");
   await mkdir(contentDir);
-  for (const file of files.filter(canKeepPath)) {
-    const target = path.join(contentDir, file.path);
-    await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(target, newSideText(file), { flag: "wx" });
+  const unplaced: DiffFile[] = [];
+  for (const file of files) {
+    const canKeepPath = isSafeRepoRelativePath(file.path) && !canAffectRules(file.path, rules);
+    if (!canKeepPath || !(await tryWriteAtPath(contentDir, file))) {
+      unplaced.push(file);
+    }
   }
   const unnamedDir = await mkdtemp(path.join(contentDir, "sonde-"));
-  for (const [index, text] of textsWithoutPath(review, files).entries()) {
+  for (const [index, text] of textsWithoutPath(review, files, unplaced).entries()) {
     await writeFile(path.join(unnamedDir, `${String(index)}.txt`), text);
   }
 }
@@ -86,7 +99,7 @@ export async function createScanWorkspace(review: ReviewInput, rules: GitleaksRu
   };
   try {
     await writeRules(rulesDir, workspace.configPath, rules);
-    await writeContent(workspace.contentDir, review);
+    await writeContent(workspace.contentDir, review, rules);
     return workspace;
   } catch (error) {
     await rm(root, { recursive: true, force: true });

@@ -74,8 +74,14 @@ async function fetchGitleaksRules(
 
 function logReviewProblems(result: ReviewPipelineOutput): void {
   for (const report of result.staticToolReports) {
-    if (report.status !== "ok" && report.note !== undefined) {
-      core.info(`Static tool "${report.tool}" (${report.status}): ${report.note}`);
+    if (report.status === "ok" || report.note === undefined) {
+      continue;
+    }
+    const message = `Static tool "${report.tool}" (${report.status}): ${report.note}`;
+    if (report.tool === "gitleaks") {
+      core.warning(`${message}. Secrets in the diff may have reached the model unredacted.`);
+    } else {
+      core.info(message);
     }
   }
   if (result.codebaseContextOmitted) {

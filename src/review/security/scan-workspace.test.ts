@@ -88,6 +88,28 @@ describe("createScanWorkspace", () => {
     expect([...(await readAll(root)).keys()].filter((file) => file.includes("escape"))).toEqual([]);
   });
 
+  it("still scans a changed file whose path cannot be written", async () => {
+    const unwritablePath = `src/${"a".repeat(300)}.ts`;
+    const { contentDir } = await stage({
+      files: [diffFile(unwritablePath, [added(1, "unwritable content")]), diffFile("src/b.ts", [added(1, "other")])],
+    });
+
+    const staged = await readAll(contentDir);
+    expect([...staged.values()]).toContain("unwritable content");
+    expect(staged.get(path.join("src", "b.ts"))).toBe("other");
+  });
+
+  it("never places a changed file where the trusted config would load it from", async () => {
+    const { contentDir } = await stage(
+      { files: [diffFile("config/shared.toml", [added(1, "[allowlist]")])] },
+      { config: '[extend]\npath = "./config/shared.toml"\n' },
+    );
+
+    const staged = await readAll(contentDir);
+    expect([...staged.keys()]).not.toContain(path.join("config", "shared.toml"));
+    expect([...staged.values()]).toContain("[allowlist]");
+  });
+
   it("uses the rules from the base branch, or the gitleaks defaults when there are none", async () => {
     const trusted = await stage({}, { config: "title = 'ours'", ignore: "docs/example.md:github-pat:3" });
     const defaults = await stage({});
