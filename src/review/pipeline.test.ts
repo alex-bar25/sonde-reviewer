@@ -285,7 +285,7 @@ describe("reviewPullRequest", () => {
             });
           }
           return Promise.resolve({
-            exitCode: 1,
+            exitCode: 2,
             stdout: JSON.stringify([
               {
                 RuleID: "api-key",
@@ -594,7 +594,7 @@ describe("reviewPullRequest", () => {
             });
           }
           return Promise.resolve({
-            exitCode: 1,
+            exitCode: 2,
             stdout: JSON.stringify([
               {
                 RuleID: "github-pat",
