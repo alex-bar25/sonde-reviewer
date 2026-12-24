@@ -4,6 +4,7 @@ import type { CodeSnippet, DiffFile } from "../../core/types.js";
 import { findCalledNames, selectCalleeSnippets, type CalledName } from "./callees.js";
 import { selectCallerSnippets } from "./callers.js";
 import { findChangedDefinitions, type ChangedSymbol } from "./changed-symbols.js";
+import { selectRelatedTestSnippets } from "./related-tests.js";
 import { isContextCandidate, loadSourceFiles, parseSourceFile, readRegularFile } from "./source-files.js";
 import { loadSymbolExtractor, type SymbolExtractor } from "./symbols.js";
 
@@ -85,6 +86,7 @@ export async function collectCodebaseContext(input: CodebaseContextInput): Promi
   const snippets = [
     ...selectCallerSnippets({ changedSymbols, candidates, visibleLines }),
     ...selectCalleeSnippets({ calledNames, candidates, visibleLines }),
+    ...selectRelatedTestSnippets({ changedSymbols, candidates, visibleLines }),
   ];
 
   if (repoPaths.size > scannedPaths.length) {

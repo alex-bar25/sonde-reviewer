@@ -4,10 +4,13 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { Language, Parser, Query, type Node } from "web-tree-sitter";
 
-export interface SymbolDefinition {
-  readonly name: string;
+export interface LineRange {
   readonly startLine: number;
   readonly endLine: number;
+}
+
+export interface SymbolDefinition extends LineRange {
+  readonly name: string;
 }
 
 const REFERENCE_KINDS = ["call", "member", "new"] as const;
@@ -30,6 +33,7 @@ export interface FileSymbols {
   readonly definitions: readonly SymbolDefinition[];
   readonly references: readonly SymbolReference[];
   readonly imports: readonly ImportBinding[];
+  readonly testCases: readonly LineRange[];
 }
 
 export type SymbolExtractor = (filePath: string, source: string) => FileSymbols | undefined;
@@ -41,6 +45,7 @@ interface Grammar {
   readonly definitions: Query;
   readonly references: Query;
   readonly imports: Query;
+  readonly testCases: Query;
 }
 
 const GRAMMAR_BY_EXTENSION: ReadonlyMap<string, GrammarName> = new Map([
@@ -80,6 +85,19 @@ const REFERENCE_PATTERNS = `
 (new_expression constructor: (identifier) @new)
 `;
 
+const JSX_REFERENCE_PATTERNS = `${REFERENCE_PATTERNS}
+((jsx_opening_element name: (identifier) @call) (#match? @call "^[A-Z]"))
+((jsx_self_closing_element name: (identifier) @call) (#match? @call "^[A-Z]"))
+`;
+
+const TEST_CASE_PATTERNS = `
+((call_expression function: [
+  (identifier) @runner
+  (member_expression object: (identifier) @runner)
+  (call_expression function: (member_expression object: (identifier) @runner))
+]) @testCase (#match? @runner "^(it|test)$"))
+`;
+
 const IMPORT_PATTERNS = `
 (import_statement
   (import_clause (identifier) @local)
@@ -106,9 +124,14 @@ async function loadGrammar(name: GrammarName): Promise<Grammar> {
   return {
     language,
     definitions: new Query(language, definitionPatterns),
-    references: new Query(language, REFERENCE_PATTERNS),
+    references: new Query(language, name === "typescript" ? REFERENCE_PATTERNS : JSX_REFERENCE_PATTERNS),
     imports: new Query(language, IMPORT_PATTERNS),
+    testCases: new Query(language, TEST_CASE_PATTERNS),
   };
+}
+
+function lineRangeOf(node: Node): LineRange {
+  return { startLine: node.startPosition.row + 1, endLine: node.endPosition.row + 1 };
 }
 
 function collectDefinitions(query: Query, root: Node): SymbolDefinition[] {
@@ -118,7 +141,7 @@ function collectDefinitions(query: Query, root: Node): SymbolDefinition[] {
     if (definition === undefined || name === undefined) {
       return [];
     }
-    return [{ name: name.text, startLine: definition.startPosition.row + 1, endLine: definition.endPosition.row + 1 }];
+    return [{ name: name.text, ...lineRangeOf(definition) }];
   });
 }
 
@@ -150,6 +173,13 @@ function collectImports(query: Query, root: Node): ImportBinding[] {
   });
 }
 
+function collectTestCases(query: Query, root: Node): LineRange[] {
+  return query
+    .captures(root)
+    .filter((capture) => capture.name === "testCase")
+    .map((capture) => lineRangeOf(capture.node));
+}
+
 async function createSymbolExtractor(): Promise<SymbolExtractor> {
   await Parser.init({ locateFile: () => resolveWasmPath(RUNTIME_WASM) });
   const [typescript, tsx, javascript] = await Promise.all([
@@ -176,6 +206,7 @@ async function createSymbolExtractor(): Promise<SymbolExtractor> {
         definitions: collectDefinitions(grammar.definitions, tree.rootNode),
         references: collectReferences(grammar.references, tree.rootNode),
         imports: collectImports(grammar.imports, tree.rootNode),
+        testCases: collectTestCases(grammar.testCases, tree.rootNode),
       };
     } finally {
       tree.delete();

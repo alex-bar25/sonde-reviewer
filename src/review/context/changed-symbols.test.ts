@@ -32,6 +32,7 @@ const RETRY_SYMBOLS: FileSymbols = {
   ],
   references: [],
   imports: [],
+  testCases: [],
 };
 
 describe("findChangedDefinitions", () => {

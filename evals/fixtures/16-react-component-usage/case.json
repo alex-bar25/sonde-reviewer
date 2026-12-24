@@ -1,0 +1,19 @@
+{
+  "id": "16-react-component-usage",
+  "title": "Countdown takes milliseconds",
+  "description": "The duration prop of Countdown is now in milliseconds, like the rest of our timers.",
+  "expectedFindings": [
+    {
+      "file": "src/components/Countdown.tsx",
+      "line": 4,
+      "lineTolerance": 2,
+      "keywords": [
+        "checkout",
+        "caller",
+        "usage",
+        "call site",
+        "900"
+      ]
+    }
+  ]
+}
