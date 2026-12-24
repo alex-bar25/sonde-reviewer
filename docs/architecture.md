@@ -142,7 +142,7 @@ No default provider or model is hardcoded. `sonde init` prompts for provider and
 
 1. **`LlmProvider` (`src/llm`, exported via `sonde/plugin`).** Thin interface wrapping text/structured generation and `capabilities()` (JSON mode, context window, prompt caching). Keeps AI SDK major upgrades isolated to `src/llm`.
 2. **Built-in adapter.** Backed by Vercel AI SDK (`ai` + `@ai-sdk/*`) for built-in retries (`maxRetries`), `AbortSignal`, and Zod structured output with `experimental_repairText`.
-3. **OpenAI-compatible endpoints.** Uses `@ai-sdk/openai-compatible` for Ollama, vLLM, LM Studio, LiteLLM, OpenRouter, and gateways.
+3. **OpenAI-compatible endpoints.** Uses `@ai-sdk/openai-compatible` for Ollama, vLLM, LM Studio, LiteLLM, OpenRouter, and gateways. The output schema is sent as `json_schema` without value limits such as `minimum`, which strict endpoints reject; answers are still validated against the full schema. Endpoints without `json_schema` support fail with the endpoint's error.
 4. **Plugins (declared explicitly in `.sonde.yml`):**
    - **npm plugins:** `sonde-provider-*` loaded via dynamic `import()` and validated with `zod`.
    - **External executables:** JSON-RPC 2.0 over stdio using `vscode-jsonrpc` + `execa` (`extendEnv: false`, passing only the declared API key env var, with timeouts, output caps, and protocol version checks).

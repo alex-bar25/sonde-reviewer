@@ -2,9 +2,10 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { generateText, Output, type LanguageModel } from "ai";
+import { generateText, Output, wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware } from "ai";
 import { z } from "zod";
 import { ConfigError, errorMessage, ProviderError } from "../core/errors.js";
+import { withoutValueLimits } from "./portable-schema.js";
 import type { GenerateObjectRequest, GenerateObjectResult, LlmProvider } from "./provider.js";
 
 const baseConfigFields = {
@@ -28,6 +29,16 @@ const aiSdkProviderConfigSchema = z.discriminatedUnion("provider", [
 
 type AiSdkProviderConfig = z.infer<typeof aiSdkProviderConfigSchema>;
 
+const portableSchemaMiddleware: LanguageModelMiddleware = {
+  transformParams({ params }) {
+    const format = params.responseFormat;
+    if (format?.type !== "json" || format.schema === undefined) {
+      return Promise.resolve(params);
+    }
+    return Promise.resolve({ ...params, responseFormat: { ...format, schema: withoutValueLimits(format.schema) } });
+  },
+};
+
 function buildLanguageModel(config: AiSdkProviderConfig): LanguageModel {
   const options = {
     apiKey: config.apiKey,
@@ -42,11 +53,15 @@ function buildLanguageModel(config: AiSdkProviderConfig): LanguageModel {
     case "google":
       return createGoogleGenerativeAI(options)(config.model);
     case "openai-compatible":
-      return createOpenAICompatible({
-        name: "openai-compatible",
-        apiKey: config.apiKey,
-        baseURL: config.baseUrl,
-      })(config.model);
+      return wrapLanguageModel({
+        model: createOpenAICompatible({
+          name: "openai-compatible",
+          apiKey: config.apiKey,
+          baseURL: config.baseUrl,
+          supportsStructuredOutputs: true,
+        })(config.model),
+        middleware: portableSchemaMiddleware,
+      });
   }
 }
 

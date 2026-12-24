@@ -132,6 +132,8 @@ describe("runAction", () => {
     await runAction();
 
     expect(llmRequests).toHaveLength(3);
+    expect(llmRequests.filter((body) => body.includes('"type":"json_schema"'))).toHaveLength(3);
+    expect(llmRequests.filter((body) => /"(exclusiveMinimum|maximum|minLength)"/.test(body))).toEqual([]);
     expect(llmRequests.filter((body) => body.includes("Delays are in milliseconds."))).toHaveLength(3);
     expect(llmRequests.filter((body) => body.includes("scheduleRetry(5000)"))).toHaveLength(3);
     expect(postedReviews).toEqual([
