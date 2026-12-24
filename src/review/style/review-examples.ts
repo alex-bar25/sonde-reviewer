@@ -1,5 +1,5 @@
 import type { PastReviewComment, ReviewExample } from "../../core/types.js";
-import { isSecretFile } from "../agents/router.js";
+import { isSecretFile } from "../secret-files.js";
 import { encodeText } from "../tokens.js";
 
 const MAINTAINER_ASSOCIATIONS: ReadonlySet<string> = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);

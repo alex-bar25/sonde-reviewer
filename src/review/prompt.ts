@@ -2,7 +2,8 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { CodeSnippet, DiffFile, DiffLine, ReviewInput } from "../core/types.js";
-import { isSecretFile, type AgentPrompts } from "./agents/router.js";
+import type { AgentPrompts, AgentRole } from "./agents/router.js";
+import { isSecretFile } from "./secret-files.js";
 
 function formatDiffLine(line: DiffLine): string {
   if (line.type === "del") {
@@ -75,22 +76,28 @@ export function buildReviewUserPrompt(review: ReviewInput): string {
   return blocks.join("\n\n");
 }
 
-export function loadPrompt(name: string, promptsDir?: string): Promise<string> {
-  const fileName = `${name}.md`;
-  if (promptsDir !== undefined) {
-    return readFile(path.join(promptsDir, fileName), "utf8");
-  }
+const SHARED_AGENT_RULES_PLACEHOLDER = "{{shared_agent_rules}}";
 
+export function loadPrompt(name: string): Promise<string> {
+  const fileName = `${name}.md`;
   const sourcePath = path.resolve(import.meta.dirname, "../../prompts", fileName);
   const bundledPath = path.resolve(import.meta.dirname, "../prompts", fileName);
   return readFile(existsSync(sourcePath) ? sourcePath : bundledPath, "utf8");
 }
 
-export async function loadAgentPrompts(promptsDir?: string): Promise<AgentPrompts> {
+async function loadAgentPrompt(role: AgentRole): Promise<string> {
+  const [prompt, sharedRules] = await Promise.all([loadPrompt(role), loadPrompt("shared-agent-rules")]);
+  if (!prompt.includes(SHARED_AGENT_RULES_PLACEHOLDER)) {
+    throw new Error(`prompts/${role}.md must include ${SHARED_AGENT_RULES_PLACEHOLDER}`);
+  }
+  return prompt.replace(SHARED_AGENT_RULES_PLACEHOLDER, () => sharedRules.trimEnd());
+}
+
+export async function loadAgentPrompts(): Promise<AgentPrompts> {
   const [frontend, backend, security] = await Promise.all([
-    loadPrompt("frontend", promptsDir),
-    loadPrompt("backend", promptsDir),
-    loadPrompt("security", promptsDir),
+    loadAgentPrompt("frontend"),
+    loadAgentPrompt("backend"),
+    loadAgentPrompt("security"),
   ]);
   return { frontend, backend, security };
 }

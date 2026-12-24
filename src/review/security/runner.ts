@@ -1,6 +1,6 @@
 import { collectDiffRightLines } from "../../core/diff.js";
-import type { DiffFile, Finding, ReviewInput } from "../../core/types.js";
-import { isSecretFile } from "../agents/router.js";
+import type { DiffFile } from "../../core/types.js";
+import { isSecretFile } from "../secret-files.js";
 import {
   isSafeRepoRelativePath,
   type StaticFinding,
@@ -32,60 +32,6 @@ export const EMPTY_STATIC_SECURITY_OUTPUT: StaticSecurityOutput = {
   toolReports: [],
   detectedSecrets: [],
 };
-
-export function createSecretRedactor(secrets: readonly string[]): (text: string) => string {
-  const uniqueSecrets = [...new Set(secrets.filter((secret) => secret.length > 0))].toSorted(
-    (left, right) => right.length - left.length,
-  );
-  if (uniqueSecrets.length === 0) {
-    return (text) => text;
-  }
-  return (text) => {
-    let output = text;
-    for (const secret of uniqueSecrets) {
-      output = output.replaceAll(secret, "[REDACTED]");
-    }
-    return output;
-  };
-}
-
-export function redactFindingText<T extends Finding>(finding: T, redact: (text: string) => string): T {
-  return {
-    ...finding,
-    title: redact(finding.title),
-    body: redact(finding.body),
-  };
-}
-
-export function redactReviewInput(review: ReviewInput, redact: (text: string) => string): ReviewInput {
-  return {
-    title: redact(review.title),
-    description: redact(review.description),
-    files: review.files.map((file) => ({
-      ...file,
-      hunks: file.hunks.map((hunk) => ({
-        ...hunk,
-        lines: hunk.lines.map((line) => ({
-          ...line,
-          content: redact(line.content),
-        })),
-      })),
-    })),
-    conventions: (review.conventions ?? []).map((convention) => ({
-      path: convention.path,
-      content: redact(convention.content),
-    })),
-    reviewExamples: (review.reviewExamples ?? []).map((example) => ({
-      path: example.path,
-      diffHunk: redact(example.diffHunk),
-      comment: redact(example.comment),
-    })),
-    codebaseContext: (review.codebaseContext ?? []).map((snippet) => ({
-      ...snippet,
-      content: redact(snippet.content),
-    })),
-  };
-}
 
 function toToolReport(outcome: StaticToolOutcome<unknown>, findingCount: number): StaticToolReport {
   return {

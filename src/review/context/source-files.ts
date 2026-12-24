@@ -1,0 +1,83 @@
+import { constants } from "node:fs";
+import { open, type FileHandle } from "node:fs/promises";
+import path from "node:path";
+import { isSecretFile } from "../secret-files.js";
+import { resolveImports, type ResolvedImport } from "./imports.js";
+import { isSupportedSourceFile, type FileSymbols, type SymbolExtractor } from "./symbols.js";
+
+export interface SourceFile {
+  readonly path: string;
+  readonly source: string;
+  readonly symbols: FileSymbols;
+  readonly imports: ReadonlyMap<string, ResolvedImport>;
+}
+
+const MAX_SOURCE_BYTES = 256 * 1024;
+
+export function isContextCandidate(filePath: string): boolean {
+  return isSupportedSourceFile(filePath) && !isSecretFile(filePath);
+}
+
+async function openWithoutFollowingLinks(absolutePath: string): Promise<FileHandle | undefined> {
+  try {
+    return await open(absolutePath, constants.O_RDONLY | constants.O_NOFOLLOW);
+  } catch (error) {
+    if (error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ELOOP")) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+export async function readRegularFile(cwd: string, filePath: string): Promise<string | undefined> {
+  const handle = await openWithoutFollowingLinks(path.join(cwd, filePath));
+  if (handle === undefined) {
+    return undefined;
+  }
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.size > MAX_SOURCE_BYTES) {
+      return undefined;
+    }
+    return await handle.readFile("utf8");
+  } finally {
+    await handle.close();
+  }
+}
+
+interface ParseOptions {
+  readonly repoPaths: ReadonlySet<string>;
+  readonly extract: SymbolExtractor;
+}
+
+export function parseSourceFile(filePath: string, source: string, options: ParseOptions): SourceFile | undefined {
+  const symbols = options.extract(filePath, source);
+  if (symbols === undefined) {
+    return undefined;
+  }
+  return { path: filePath, source, symbols, imports: resolveImports(filePath, symbols.imports, options.repoPaths) };
+}
+
+interface LoadSourceFilesInput extends ParseOptions {
+  readonly cwd: string;
+  readonly paths: readonly string[];
+  readonly mentioning: ReadonlySet<string>;
+  readonly signal?: AbortSignal | undefined;
+}
+
+export async function loadSourceFiles(input: LoadSourceFilesInput): Promise<SourceFile[]> {
+  const names = [...input.mentioning];
+  const sourceFiles: SourceFile[] = [];
+  for (const filePath of input.paths) {
+    input.signal?.throwIfAborted();
+    const source = await readRegularFile(input.cwd, filePath);
+    if (source === undefined || !names.some((name) => source.includes(name))) {
+      continue;
+    }
+    const sourceFile = parseSourceFile(filePath, source, input);
+    if (sourceFile !== undefined) {
+      sourceFiles.push(sourceFile);
+    }
+  }
+  return sourceFiles;
+}
