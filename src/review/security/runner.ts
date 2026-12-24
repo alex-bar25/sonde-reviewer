@@ -1,5 +1,5 @@
 import { collectDiffRightLines } from "../../core/diff.js";
-import type { DiffFile } from "../../core/types.js";
+import type { ReviewInput } from "../../core/types.js";
 import { isSecretFile } from "../secret-files.js";
 import {
   isSafeRepoRelativePath,
@@ -9,12 +9,14 @@ import {
   type ToolCommandExecutor,
 } from "./exec.js";
 import { runGitleaks } from "./gitleaks.js";
+import type { GitleaksRules } from "./scan-workspace.js";
 import { runSemgrep } from "./semgrep.js";
 
 export interface StaticSecurityInput {
   readonly cwd: string;
-  readonly files: readonly DiffFile[];
+  readonly review: ReviewInput;
   readonly gitleaksBinary?: string | undefined;
+  readonly gitleaksRules?: GitleaksRules | undefined;
   readonly signal?: AbortSignal | undefined;
   readonly exec?: ToolCommandExecutor | undefined;
 }
@@ -45,18 +47,24 @@ function toToolReport(outcome: StaticToolOutcome<unknown>, findingCount: number)
 export async function runStaticSecurityTools(input: StaticSecurityInput): Promise<StaticSecurityOutput> {
   input.signal?.throwIfAborted();
 
-  const validLinesByFile = collectDiffRightLines(input.files);
-  const targetFiles = [...validLinesByFile.keys()];
-  if (targetFiles.length === 0) {
+  if (!input.review.files.some((file) => file.hunks.length > 0)) {
     return EMPTY_STATIC_SECURITY_OUTPUT;
   }
 
-  const toolOptions = { cwd: input.cwd, signal: input.signal, exec: input.exec };
-  const semgrepFiles = targetFiles.filter((file) => isSafeRepoRelativePath(file) && !isSecretFile(file));
+  const validLinesByFile = collectDiffRightLines(input.review.files);
+  const toolOptions = { signal: input.signal, exec: input.exec };
+  const semgrepFiles = [...validLinesByFile.keys()].filter(
+    (file) => isSafeRepoRelativePath(file) && !isSecretFile(file),
+  );
 
   const [semgrep, gitleaks] = await Promise.all([
-    runSemgrep({ ...toolOptions, files: semgrepFiles }),
-    runGitleaks({ ...toolOptions, binary: input.gitleaksBinary }),
+    runSemgrep({ ...toolOptions, cwd: input.cwd, files: semgrepFiles }),
+    runGitleaks({
+      ...toolOptions,
+      review: input.review,
+      binary: input.gitleaksBinary,
+      rules: input.gitleaksRules,
+    }),
   ]);
 
   const isOnDiffLine = (item: StaticFinding) =>

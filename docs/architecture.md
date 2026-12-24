@@ -60,6 +60,7 @@ Implemented behind a `Scorer` interface (`src/review/score`):
 - Single adversarial judge pass in a fresh context (no access to the reviewer agent's reasoning) that attempts to refute each candidate finding and outputs a 0-100 score and short reason. Do not add a separate LLM verifier pass before the judge; reserve second-stage verification for sandbox execution (verified fixes and proof-by-test).
 - Deterministic signal adjustments: static tool corroboration, multi-agent agreement, changed-line anchoring, and repo feedback weights.
 - Static tools (Semgrep, gitleaks) run via `execa`. The Action installs a pinned, checksum-verified gitleaks on Linux and macOS with `@actions/tool-cache`; otherwise both tools come from `PATH`. Missing binaries degrade gracefully with a note and are checked by `sonde doctor`.
+- gitleaks scans a temporary copy of exactly the text that can reach a prompt: diff lines (added, context, and removed), title, description, conventions, past comments, and codebase context. Rules come from `.gitleaks.toml` and `.gitleaksignore` on the base commit, or the gitleaks defaults. A config that loads another file through `[extend] path` is rejected, and the scan is reported as failed. Inline `gitleaks:allow` comments are ignored, so a PR cannot hide a secret from the scan.
 - Findings below threshold are dropped and total inline comments are capped.
 - Thresholds are tuned on `evals/`. Post-v1: an optional learned `Scorer` trained on eval and feedback data.
 

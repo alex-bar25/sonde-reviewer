@@ -9,6 +9,7 @@ import { createAiSdkProvider } from "../llm/ai-sdk-adapter.js";
 import { collectCodebaseContext } from "../review/context/collect.js";
 import { reviewPullRequest, type ReviewPipelineOutput } from "../review/pipeline.js";
 import { loadAgentPrompts, loadPrompt } from "../review/prompt.js";
+import type { GitleaksRules } from "../review/security/scan-workspace.js";
 import { CONVENTION_FILE_PATHS, selectConventions } from "../review/style/conventions.js";
 import { selectReviewExamples } from "../review/style/review-examples.js";
 import { installGitleaks } from "./gitleaks.js";
@@ -35,7 +36,7 @@ async function buildReviewInput(
   signal: AbortSignal | undefined,
 ): Promise<ReviewInput> {
   const [conventionFiles, pastComments, codebase] = await Promise.all([
-    githubClient.fetchConventionFiles(context, CONVENTION_FILE_PATHS, signal),
+    githubClient.fetchBaseFiles(context, CONVENTION_FILE_PATHS, signal),
     githubClient.fetchPastReviewComments(context, signal),
     collectCodebaseContext({ cwd: process.cwd(), files, signal }),
   ]);
@@ -61,10 +62,26 @@ async function buildReviewInput(
   };
 }
 
+async function fetchGitleaksRules(
+  githubClient: GitHubClient,
+  context: PullRequestContext,
+  signal: AbortSignal | undefined,
+): Promise<GitleaksRules> {
+  const files = await githubClient.fetchBaseFiles(context, [".gitleaks.toml", ".gitleaksignore"], signal);
+  const contentOf = (name: string) => files.find((file) => file.path === name)?.content;
+  return { config: contentOf(".gitleaks.toml"), ignore: contentOf(".gitleaksignore") };
+}
+
 function logReviewProblems(result: ReviewPipelineOutput): void {
   for (const report of result.staticToolReports) {
-    if (report.status !== "ok" && report.note !== undefined) {
-      core.info(`Static tool "${report.tool}" (${report.status}): ${report.note}`);
+    if (report.status === "ok" || report.note === undefined) {
+      continue;
+    }
+    const message = `Static tool "${report.tool}" (${report.status}): ${report.note}`;
+    if (report.tool === "gitleaks") {
+      core.warning(`${message}. Secrets in the diff may have reached the model unredacted.`);
+    } else {
+      core.info(message);
     }
   }
   if (result.codebaseContextOmitted) {
@@ -88,9 +105,10 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
   }
 
   const provider = createAiSdkProvider(inputs.provider);
-  const [review, gitleaks, agentPrompts, judgePrompt] = await Promise.all([
+  const [review, gitleaks, gitleaksRules, agentPrompts, judgePrompt] = await Promise.all([
     buildReviewInput(githubClient, context, files, signal),
     installGitleaks(),
+    fetchGitleaksRules(githubClient, context, signal),
     loadAgentPrompts(),
     loadPrompt("judge"),
   ]);
@@ -103,7 +121,7 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
     review,
     agentPrompts,
     judgePrompt,
-    staticAnalysis: { cwd: process.cwd(), gitleaksBinary: gitleaks.binary },
+    staticAnalysis: { cwd: process.cwd(), gitleaksBinary: gitleaks.binary, gitleaksRules },
     minConfidence: inputs.minConfidence,
     maxComments: inputs.maxComments,
     signal,

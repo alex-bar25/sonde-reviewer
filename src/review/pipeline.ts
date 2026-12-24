@@ -13,7 +13,7 @@ import { EMPTY_STATIC_SECURITY_OUTPUT, runStaticSecurityTools, type StaticSecuri
 export const DEFAULT_MIN_CONFIDENCE = 70;
 export const DEFAULT_MAX_COMMENTS = 10;
 
-type StaticAnalysisOptions = Omit<StaticSecurityInput, "files" | "signal">;
+type StaticAnalysisOptions = Omit<StaticSecurityInput, "review" | "signal">;
 
 export interface ReviewPipelineInput {
   readonly provider: LlmProvider;
@@ -80,7 +80,7 @@ function isSecretScanMissing(input: ReviewPipelineInput, reports: readonly Stati
 export async function reviewPullRequest(input: ReviewPipelineInput): Promise<ReviewPipelineOutput> {
   const staticOutput =
     input.staticAnalysis !== undefined
-      ? await runStaticSecurityTools({ ...input.staticAnalysis, files: input.review.files, signal: input.signal })
+      ? await runStaticSecurityTools({ ...input.staticAnalysis, review: input.review, signal: input.signal })
       : EMPTY_STATIC_SECURITY_OUTPUT;
 
   const redact = createSecretRedactor(staticOutput.detectedSecrets);

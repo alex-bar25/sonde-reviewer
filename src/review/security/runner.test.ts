@@ -55,7 +55,7 @@ describe("runStaticSecurityTools", () => {
     let semgrepArgs: readonly string[] = [];
     const output = await runStaticSecurityTools({
       cwd: "/repo",
-      files: SAMPLE_FILES,
+      review: { title: "Add query", description: "", files: SAMPLE_FILES },
       exec: (binary, args) => {
         if (binary === "semgrep") {
           semgrepArgs = args;

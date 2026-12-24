@@ -1,4 +1,7 @@
+import { rm } from "node:fs/promises";
 import { z } from "zod";
+import { errorMessage } from "../../core/errors.js";
+import type { ReviewInput } from "../../core/types.js";
 import {
   executeStaticTool,
   normalizeToolPath,
@@ -6,6 +9,7 @@ import {
   type StaticToolOutcome,
   type ToolRunOptions,
 } from "./exec.js";
+import { createScanWorkspace, type GitleaksRules, type ScanWorkspace } from "./scan-workspace.js";
 
 const gitleaksEntrySchema = z.object({
   RuleID: z.string().min(1),
@@ -59,7 +63,24 @@ function recoverPartialReport(stdout: string, cwd: string): ParsedGitleaksOutput
   }
 }
 
-export function runGitleaks(options: ToolRunOptions): Promise<StaticToolOutcome<ParsedGitleaksOutput>> {
+function restorePaths(output: ParsedGitleaksOutput, originalPaths: ReadonlyMap<string, string>): ParsedGitleaksOutput {
+  const findings = output.findings.map((item) => {
+    const file = originalPaths.get(item.finding.file) ?? item.finding.file;
+    return { ...item, finding: { ...item.finding, file } };
+  });
+  return { ...output, findings };
+}
+
+interface GitleaksRunOptions extends Omit<ToolRunOptions, "cwd"> {
+  readonly review: ReviewInput;
+  readonly rules?: GitleaksRules | undefined;
+}
+
+function scanWorkspace(
+  workspace: ScanWorkspace,
+  options: GitleaksRunOptions,
+): Promise<StaticToolOutcome<ParsedGitleaksOutput>> {
+  const cwd = workspace.contentDir;
   return executeStaticTool({
     tool: "gitleaks",
     binary: options.binary ?? "gitleaks",
@@ -67,6 +88,9 @@ export function runGitleaks(options: ToolRunOptions): Promise<StaticToolOutcome<
       "dir",
       ".",
       "--no-banner",
+      "--ignore-gitleaks-allow",
+      "--config",
+      workspace.configPath,
       "--exit-code",
       String(LEAKS_FOUND_EXIT_CODE),
       "--report-format",
@@ -74,11 +98,26 @@ export function runGitleaks(options: ToolRunOptions): Promise<StaticToolOutcome<
       "--report-path",
       "-",
     ],
-    options,
+    options: { cwd, signal: options.signal, exec: options.exec },
     isAcceptableResult: (result) => result.exitCode === 0 || result.exitCode === LEAKS_FOUND_EXIT_CODE,
-    parse: (stdout) => parseGitleaksOutput(stdout, options.cwd),
-    recoverPartial: (stdout) => recoverPartialReport(stdout, options.cwd),
+    parse: (stdout) => restorePaths(parseGitleaksOutput(stdout, cwd), workspace.originalPaths),
+    recoverPartial: (stdout) => restorePaths(recoverPartialReport(stdout, cwd), workspace.originalPaths),
     emptyValue: EMPTY_GITLEAKS_OUTPUT,
     safeParseErrorNote: "Failed to parse gitleaks JSON output",
   });
+}
+
+export async function runGitleaks(options: GitleaksRunOptions): Promise<StaticToolOutcome<ParsedGitleaksOutput>> {
+  let workspace: ScanWorkspace;
+  try {
+    workspace = await createScanWorkspace(options.review, options.rules ?? {});
+  } catch (error) {
+    const note = `Could not prepare the gitleaks scan: ${errorMessage(error)}`;
+    return { tool: "gitleaks", status: "error", value: EMPTY_GITLEAKS_OUTPUT, note };
+  }
+  try {
+    return await scanWorkspace(workspace, options);
+  } finally {
+    await rm(workspace.root, { recursive: true, force: true });
+  }
 }
