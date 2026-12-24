@@ -14,6 +14,7 @@ import { runSemgrep } from "./semgrep.js";
 export interface StaticSecurityInput {
   readonly cwd: string;
   readonly files: readonly DiffFile[];
+  readonly gitleaksBinary?: string | undefined;
   readonly signal?: AbortSignal | undefined;
   readonly exec?: ToolCommandExecutor | undefined;
 }
@@ -109,7 +110,7 @@ export async function runStaticSecurityTools(input: StaticSecurityInput): Promis
 
   const [semgrep, gitleaks] = await Promise.all([
     runSemgrep({ ...toolOptions, files: semgrepFiles }),
-    runGitleaks(toolOptions),
+    runGitleaks({ ...toolOptions, binary: input.gitleaksBinary }),
   ]);
 
   const isOnDiffLine = (item: StaticFinding) =>

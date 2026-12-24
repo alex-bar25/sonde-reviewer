@@ -49,6 +49,24 @@ describe("loadSymbolExtractor", () => {
     ]);
   });
 
+  it("extracts named, renamed, and default imports with their specifiers", () => {
+    const source = [
+      'import { delay, scheduleRetry as retry } from "./time.js";',
+      'import createQueue, { type Queue } from "../queue";',
+      'import { default as chalk } from "chalk";',
+      'import * as metrics from "./metrics";',
+      'import "./polyfill";',
+    ].join("\n");
+
+    expect(extract("src/retry.ts", source)?.imports).toEqual([
+      { localName: "delay", importedName: "delay", specifier: "./time.js" },
+      { localName: "retry", importedName: "scheduleRetry", specifier: "./time.js" },
+      { localName: "createQueue", importedName: "createQueue", specifier: "../queue" },
+      { localName: "Queue", importedName: "Queue", specifier: "../queue" },
+      { localName: "chalk", importedName: "chalk", specifier: "chalk" },
+    ]);
+  });
+
   it("parses TSX components and the calls inside them", () => {
     const source = [
       "export function Banner({ name }: { name: string }) {",
@@ -59,6 +77,7 @@ describe("loadSymbolExtractor", () => {
     expect(extract("src/ui/Banner.tsx", source)).toEqual({
       definitions: [{ name: "Banner", startLine: 1, endLine: 3 }],
       references: [{ name: "formatName", line: 2, kind: "call" }],
+      imports: [],
     });
   });
 
@@ -71,6 +90,7 @@ describe("loadSymbolExtractor", () => {
         { name: "Cart", startLine: 4, endLine: 4 },
       ],
       references: [{ name: "sum", line: 2, kind: "call" }],
+      imports: [],
     });
   });
 
@@ -89,6 +109,7 @@ describe("loadSymbolExtractor", () => {
         expect(extract("src/unicode.ts", source)).toEqual({
           definitions: [{ name: "target", startLine: offset + 1, endLine: offset + 3 }],
           references: [{ name: "helper", line: offset + 2, kind: "call" }],
+          imports: [],
         });
       }),
     );

@@ -15,22 +15,18 @@ const gitleaksEntrySchema = z.object({
   Secret: z.string().optional(),
 });
 
-const gitleaksOutputSchema = z.array(gitleaksEntrySchema);
+const gitleaksOutputSchema = z.array(gitleaksEntrySchema).nullable();
 
 interface ParsedGitleaksOutput {
   readonly findings: readonly StaticFinding[];
   readonly detectedSecrets: readonly string[];
 }
 
+const LEAKS_FOUND_EXIT_CODE = 2;
 const EMPTY_GITLEAKS_OUTPUT: ParsedGitleaksOutput = { findings: [], detectedSecrets: [] };
 
 export function parseGitleaksOutput(rawJson: string, cwd?: string): ParsedGitleaksOutput {
-  const trimmed = rawJson.trim();
-  if (trimmed.length === 0 || trimmed === "null") {
-    return EMPTY_GITLEAKS_OUTPUT;
-  }
-
-  const entries = gitleaksOutputSchema.parse(JSON.parse(trimmed));
+  const entries = gitleaksOutputSchema.parse(JSON.parse(rawJson)) ?? [];
   const secrets = new Set<string>();
   const findings: StaticFinding[] = entries.map((entry) => {
     if (entry.Secret !== undefined && entry.Secret.length > 0 && entry.Secret !== "REDACTED") {
@@ -55,14 +51,33 @@ export function parseGitleaksOutput(rawJson: string, cwd?: string): ParsedGitlea
   };
 }
 
+function recoverPartialReport(stdout: string, cwd: string): ParsedGitleaksOutput {
+  try {
+    return parseGitleaksOutput(stdout, cwd);
+  } catch {
+    return EMPTY_GITLEAKS_OUTPUT;
+  }
+}
+
 export function runGitleaks(options: ToolRunOptions): Promise<StaticToolOutcome<ParsedGitleaksOutput>> {
   return executeStaticTool({
     tool: "gitleaks",
     binary: options.binary ?? "gitleaks",
-    args: ["dir", ".", "--no-banner", "--report-format", "json", "--report-path", "-"],
+    args: [
+      "dir",
+      ".",
+      "--no-banner",
+      "--exit-code",
+      String(LEAKS_FOUND_EXIT_CODE),
+      "--report-format",
+      "json",
+      "--report-path",
+      "-",
+    ],
     options,
-    isAcceptableResult: (result) => result.exitCode === 0 || result.exitCode === 1,
+    isAcceptableResult: (result) => result.exitCode === 0 || result.exitCode === LEAKS_FOUND_EXIT_CODE,
     parse: (stdout) => parseGitleaksOutput(stdout, options.cwd),
+    recoverPartial: (stdout) => recoverPartialReport(stdout, options.cwd),
     emptyValue: EMPTY_GITLEAKS_OUTPUT,
     safeParseErrorNote: "Failed to parse gitleaks JSON output",
   });

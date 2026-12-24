@@ -2,11 +2,13 @@ import { collectDiffRightLines } from "../../core/diff.js";
 import type { CodeSnippet, DiffFile } from "../../core/types.js";
 import { encodeText } from "../tokens.js";
 import type { SourceFile } from "./callers.js";
+import type { ResolvedImport } from "./imports.js";
 import type { FileSymbols, SymbolDefinition } from "./symbols.js";
 
 export interface CalledName {
   readonly name: string;
   readonly path: string;
+  readonly definedIn: string | undefined;
 }
 
 interface CalleeBudget {
@@ -30,12 +32,23 @@ interface LocatedDefinition {
 const DEFAULT_CALLEE_BUDGET: CalleeBudget = { maxCallees: 5, maxLinesPerDefinition: 40, maxTotalTokens: 1500 };
 const MAX_DEFINITIONS_PER_NAME = 2;
 
-export function findCalledNames(file: DiffFile, symbols: FileSymbols): CalledName[] {
+export function findCalledNames(
+  file: DiffFile,
+  symbols: FileSymbols,
+  imports: ReadonlyMap<string, ResolvedImport>,
+): CalledName[] {
   const addedLines = collectDiffRightLines([file], { addedOnly: true }).get(file.path) ?? new Set<number>();
   const names = symbols.references
     .filter((reference) => reference.kind !== "member" && addedLines.has(reference.line))
     .map((reference) => reference.name);
-  return [...new Set(names)].map((name) => ({ name, path: file.path }));
+  const localDefinitions = new Set(symbols.definitions.map((definition) => definition.name));
+  return [...new Set(names)].map((name) => {
+    const imported = imports.get(name);
+    if (imported !== undefined) {
+      return { name: imported.name, path: file.path, definedIn: imported.path };
+    }
+    return { name, path: file.path, definedIn: localDefinitions.has(name) ? file.path : undefined };
+  });
 }
 
 function indexDefinitions(candidates: readonly SourceFile[]): Map<string, LocatedDefinition[]> {
@@ -43,6 +56,19 @@ function indexDefinitions(candidates: readonly SourceFile[]): Map<string, Locate
     .toSorted((left, right) => left.path.localeCompare(right.path))
     .flatMap((file) => file.symbols.definitions.map((definition) => ({ file, definition })));
   return Map.groupBy(located, ({ definition }) => definition.name);
+}
+
+function definitionsOf(
+  called: CalledName,
+  definitionsByName: ReadonlyMap<string, readonly LocatedDefinition[]>,
+): readonly LocatedDefinition[] {
+  const sameName = definitionsByName.get(called.name) ?? [];
+  const imported = sameName.filter((located) => located.file.path === called.definedIn);
+  return imported.length > 0 ? imported : sameName;
+}
+
+function isSelected(selected: readonly CodeSnippet[], { file, definition }: LocatedDefinition): boolean {
+  return selected.some((snippet) => snippet.path === file.path && snippet.startLine === definition.startLine);
 }
 
 function definitionSnippet(located: LocatedDefinition, called: CalledName, maxLines: number): CodeSnippet {
@@ -65,19 +91,17 @@ function definitionSnippet(located: LocatedDefinition, called: CalledName, maxLi
 export function selectCalleeSnippets(input: CalleeSearchInput): CodeSnippet[] {
   const budget = input.budget ?? DEFAULT_CALLEE_BUDGET;
   const definitionsByName = indexDefinitions(input.candidates);
-  const seenNames = new Set<string>();
   const selected: CodeSnippet[] = [];
   let remainingTokens = budget.maxTotalTokens;
 
   for (const called of input.calledNames) {
-    const definitions = definitionsByName.get(called.name) ?? [];
-    if (seenNames.has(called.name) || definitions.length > MAX_DEFINITIONS_PER_NAME) {
+    const definitions = definitionsOf(called, definitionsByName);
+    if (definitions.length > MAX_DEFINITIONS_PER_NAME) {
       continue;
     }
-    seenNames.add(called.name);
     for (const located of definitions) {
       const visible = input.visibleLines.get(located.file.path)?.has(located.definition.startLine) ?? false;
-      if (visible) {
+      if (visible || isSelected(selected, located)) {
         continue;
       }
       const snippet = definitionSnippet(located, called, budget.maxLinesPerDefinition);

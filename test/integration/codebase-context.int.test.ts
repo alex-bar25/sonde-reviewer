@@ -132,6 +132,27 @@ describe("collectCodebaseContext", () => {
     });
   });
 
+  it("follows imports to tell same-named functions apart", async () => {
+    await writeRepoFile("src/retry.ts", RETRY_SOURCE);
+    await writeRepoFile("src/mail/retry.ts", RETRY_SOURCE);
+    await writeRepoFile("src/mail/send.ts", JOBS_SOURCE);
+    const renamedCall = 'import { scheduleRetry as retry } from "./retry.js";\nretry(5000);';
+    await writeRepoFile("src/jobs.ts", renamedCall);
+
+    const outcome = await collectCodebaseContext({ cwd: repoDir, files: [RETRY_DIFF] });
+
+    expect(outcome).toEqual({
+      snippets: [
+        {
+          path: "src/jobs.ts",
+          startLine: 1,
+          content: renamedCall,
+          reason: "Calls scheduleRetry (imported as retry), which this PR changes in src/retry.ts.",
+        },
+      ],
+    });
+  });
+
   it("never reads git-ignored files, secret files, or symlinks", async () => {
     const outsideFile = path.join(outsideDir, "stolen.ts");
     await writeFile(outsideFile, "scheduleRetry(1); // outside the repository");

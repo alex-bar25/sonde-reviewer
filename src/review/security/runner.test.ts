@@ -157,7 +157,7 @@ describe("runStaticSecurityTools", () => {
           });
         }
         return Promise.resolve({
-          exitCode: 1,
+          exitCode: 2,
           stdout: JSON.stringify([
             {
               RuleID: "generic-api-key",

@@ -35,8 +35,8 @@ describe("parseGitleaksOutput", () => {
     expect(parsed.detectedSecrets).toEqual([rawSecret]);
   });
 
-  it("returns empty findings for blank or null gitleaks output", () => {
-    expect(parseGitleaksOutput("")).toEqual({ findings: [], detectedSecrets: [] });
+  it("returns empty findings for an empty or null report, but rejects missing output", () => {
+    expect(() => parseGitleaksOutput("")).toThrow(SyntaxError);
     expect(parseGitleaksOutput("null")).toEqual({ findings: [], detectedSecrets: [] });
     expect(parseGitleaksOutput("[]")).toEqual({ findings: [], detectedSecrets: [] });
   });
@@ -55,14 +55,14 @@ describe("runGitleaks", () => {
     expect(result.value.detectedSecrets).toEqual([]);
   });
 
-  it("treats exit code 1 with valid JSON report as findings detected without --redact so secrets can be scrubbed in memory", async () => {
+  it("treats its leak exit code with valid JSON report as findings detected without --redact so secrets can be scrubbed in memory", async () => {
     let capturedArgs: readonly string[] = [];
     const result = await runGitleaks({
       cwd: "/repo",
       exec: (_binary, args) => {
         capturedArgs = args;
         return Promise.resolve({
-          exitCode: 1,
+          exitCode: 2,
           stdout: JSON.stringify([
             {
               RuleID: "aws-access-token",
@@ -79,11 +79,43 @@ describe("runGitleaks", () => {
       },
     });
 
+    expect(capturedArgs).toEqual(expect.arrayContaining(["--exit-code", "2"]));
     expect(capturedArgs).not.toContain("--redact");
     expect(result.status).toBe("ok");
     expect(result.value.findings).toHaveLength(1);
     expect(result.value.findings[0]?.finding.file).toBe(".env");
     expect(result.value.detectedSecrets).toEqual(["fake-key-2"]);
+  });
+
+  it.each([
+    { reason: "fails with exit code 1", exitCode: 1, stderr: "unable to load gitleaks config" },
+    { reason: "succeeds without writing a report", exitCode: 0, stderr: "" },
+  ])("reports an error, not a clean scan, when gitleaks $reason", async ({ exitCode, stderr }) => {
+    const result = await runGitleaks({
+      cwd: "/repo",
+      exec: () => Promise.resolve({ exitCode, stdout: "", stderr, timedOut: false, notFound: false }),
+    });
+
+    expect(result.status).toBe("error");
+  });
+
+  it("reports a partial scan as an error but keeps the secrets it found", async () => {
+    const report = [{ RuleID: "api-key", Description: "API key", File: "a.ts", StartLine: 1, Secret: "fake-part-4" }];
+    const result = await runGitleaks({
+      cwd: "/repo",
+      exec: () =>
+        Promise.resolve({
+          exitCode: 1,
+          stdout: JSON.stringify(report),
+          stderr: "partial scan completed",
+          timedOut: false,
+          notFound: false,
+        }),
+    });
+
+    expect(result.status).toBe("error");
+    expect(result.value.detectedSecrets).toEqual(["fake-part-4"]);
+    expect(result.value.findings).toHaveLength(1);
   });
 
   it("never leaks raw stdout content in error notes when gitleaks JSON parsing fails", async () => {
@@ -92,7 +124,7 @@ describe("runGitleaks", () => {
       cwd: "/repo",
       exec: () =>
         Promise.resolve({
-          exitCode: 1,
+          exitCode: 2,
           stdout: `malformed ${rawSecret}`,
           stderr: "",
           timedOut: false,

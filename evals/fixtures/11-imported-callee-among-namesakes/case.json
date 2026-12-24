@@ -1,0 +1,17 @@
+{
+  "id": "11-imported-callee-among-namesakes",
+  "title": "Poll job status until it is done",
+  "description": "Adds a poller that checks a job every 30 seconds until it finishes.",
+  "expectedFindings": [
+    {
+      "file": "src/poller.ts",
+      "line": 8,
+      "lineTolerance": 1,
+      "keywords": [
+        "millisecond",
+        "second",
+        "unit"
+      ]
+    }
+  ]
+}

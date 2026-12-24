@@ -14,6 +14,9 @@ importers:
       '@actions/github':
         specifier: ^9.1.1
         version: 9.1.1
+      '@actions/tool-cache':
+        specifier: ^4.0.0
+        version: 4.0.0
       '@ai-sdk/anthropic':
         specifier: ^4.0.120
         version: 4.0.120(zod@4.6.7)
@@ -116,6 +119,9 @@ packages:
 
   '@actions/io@3.0.2':
     resolution: {integrity: sha512-nRBchcMM+QK1pdjO7/idu86rbJI5YHUKCvKs0KxnSYbVe3F51UfGxuZX4Qy/fWlp6l7gWFwIkrOzN+oUK03kfw==}
+
+  '@actions/tool-cache@4.0.0':
+    resolution: {integrity: sha512-L8P9HbXvpvqjZDveb/fdsa55IVC0trfPgQ4ZwGo6r5af6YDVdM9vMGPZ7rgY2fAT9gGj4PSYd6bYlg3p3jD78A==}
 
   '@ai-sdk/anthropic@4.0.120':
     resolution: {integrity: sha512-ogDHazz1BaSEmwfi5F+TQSIIPhSIKTZlljmG9+7hjCXkNgl2Ojyy5cwIwA2s8ma02piG2j7i9ljA7mQo9jzWqQ==}
@@ -1670,6 +1676,14 @@ snapshots:
       undici: 6.29.2
 
   '@actions/io@3.0.2': {}
+
+  '@actions/tool-cache@4.0.0':
+    dependencies:
+      '@actions/core': 3.0.1
+      '@actions/exec': 3.0.0
+      '@actions/http-client': 4.0.1
+      '@actions/io': 3.0.2
+      semver: 7.8.6
 
   '@ai-sdk/anthropic@4.0.120(zod@4.6.7)':
     dependencies:

@@ -7,6 +7,7 @@ import type { CodeSnippet, DiffFile } from "../../core/types.js";
 import { isSecretFile } from "../agents/router.js";
 import { findCalledNames, selectCalleeSnippets, type CalledName } from "./callees.js";
 import { findChangedDefinitions, selectCallerSnippets, type ChangedSymbol, type SourceFile } from "./callers.js";
+import { resolveImports } from "./imports.js";
 import { isSupportedSourceFile, loadSymbolExtractor, type SymbolExtractor } from "./symbols.js";
 
 interface CodebaseContextInput {
@@ -62,6 +63,7 @@ interface ChangedCode {
 async function analyzeChangedFiles(
   cwd: string,
   files: readonly DiffFile[],
+  repoPaths: ReadonlySet<string>,
   extract: SymbolExtractor,
 ): Promise<ChangedCode> {
   const changedSymbols: ChangedSymbol[] = [];
@@ -73,7 +75,7 @@ async function analyzeChangedFiles(
       changedSymbols.push(
         ...findChangedDefinitions(file, symbols).map((definition) => ({ name: definition.name, path: file.path })),
       );
-      calledNames.push(...findCalledNames(file, symbols));
+      calledNames.push(...findCalledNames(file, symbols, resolveImports(file.path, symbols.imports, repoPaths)));
     }
   }
   return { changedSymbols, calledNames };
@@ -81,13 +83,14 @@ async function analyzeChangedFiles(
 
 async function loadCandidates(
   cwd: string,
-  paths: readonly string[],
+  scannedPaths: readonly string[],
+  repoPaths: ReadonlySet<string>,
   names: ReadonlySet<string>,
   extract: SymbolExtractor,
   signal: AbortSignal | undefined,
 ): Promise<SourceFile[]> {
   const candidates: SourceFile[] = [];
-  for (const filePath of paths) {
+  for (const filePath of scannedPaths) {
     signal?.throwIfAborted();
     const source = await readRegularFile(cwd, filePath);
     if (source === undefined || ![...names].some((name) => source.includes(name))) {
@@ -95,7 +98,12 @@ async function loadCandidates(
     }
     const symbols = extract(filePath, source);
     if (symbols !== undefined) {
-      candidates.push({ path: filePath, source, symbols });
+      candidates.push({
+        path: filePath,
+        source,
+        symbols,
+        imports: resolveImports(filePath, symbols.imports, repoPaths),
+      });
     }
   }
   return candidates;
@@ -109,12 +117,6 @@ export async function collectCodebaseContext(input: CodebaseContextInput): Promi
     return { snippets: [] };
   }
 
-  const extract = await loadSymbolExtractor();
-  const { changedSymbols, calledNames } = await analyzeChangedFiles(input.cwd, changedFiles, extract);
-  if (changedSymbols.length === 0 && calledNames.length === 0) {
-    return { snippets: [] };
-  }
-
   const listing = await execa("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
     cwd: input.cwd,
     reject: false,
@@ -124,22 +126,28 @@ export async function collectCodebaseContext(input: CodebaseContextInput): Promi
     return { snippets: [], note: `git ls-files failed: ${listing.stderr.trim()}` };
   }
 
-  const repoPaths = listing.stdout
-    .split("\0")
-    .filter((filePath) => filePath.length > 0 && isContextCandidate(filePath));
-  const scannedPaths = repoPaths.slice(0, MAX_REPO_FILES);
+  const repoPaths = new Set(
+    listing.stdout.split("\0").filter((filePath) => filePath.length > 0 && isContextCandidate(filePath)),
+  );
+  const extract = await loadSymbolExtractor();
+  const { changedSymbols, calledNames } = await analyzeChangedFiles(input.cwd, changedFiles, repoPaths, extract);
+  if (changedSymbols.length === 0 && calledNames.length === 0) {
+    return { snippets: [] };
+  }
+
+  const scannedPaths = [...repoPaths].slice(0, MAX_REPO_FILES);
   const names = new Set([...changedSymbols, ...calledNames].map((symbol) => symbol.name));
-  const candidates = await loadCandidates(input.cwd, scannedPaths, names, extract, input.signal);
+  const candidates = await loadCandidates(input.cwd, scannedPaths, repoPaths, names, extract, input.signal);
   const visibleLines = collectDiffRightLines(input.files);
   const snippets = [
     ...selectCallerSnippets({ changedSymbols, candidates, visibleLines }),
     ...selectCalleeSnippets({ calledNames, candidates, visibleLines }),
   ];
 
-  if (repoPaths.length > scannedPaths.length) {
+  if (repoPaths.size > scannedPaths.length) {
     return {
       snippets,
-      note: `Scanned the first ${String(MAX_REPO_FILES)} of ${String(repoPaths.length)} source files for context.`,
+      note: `Scanned the first ${String(MAX_REPO_FILES)} of ${String(repoPaths.size)} source files for context.`,
     };
   }
   return { snippets };

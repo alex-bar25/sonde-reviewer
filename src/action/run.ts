@@ -10,6 +10,7 @@ import { collectCodebaseContext } from "../review/context/collect.js";
 import { loadAgentPrompts, loadPrompt } from "../review/prompt.js";
 import { CONVENTION_FILE_PATHS, selectConventions } from "../review/style/conventions.js";
 import { selectReviewExamples } from "../review/style/review-examples.js";
+import { installGitleaks } from "./gitleaks.js";
 
 const pullRequestPayloadSchema = z.object({
   pull_request: z.object({
@@ -60,10 +61,11 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
     return;
   }
 
-  const [conventionFiles, pastComments, codebase] = await Promise.all([
+  const [conventionFiles, pastComments, codebase, gitleaks] = await Promise.all([
     githubClient.fetchConventionFiles(context, CONVENTION_FILE_PATHS, signal),
     githubClient.fetchPastReviewComments(context, signal),
     collectCodebaseContext({ cwd: process.cwd(), files, signal }),
+    installGitleaks(),
   ]);
   const conventions = selectConventions(conventionFiles);
   const reviewExamples = selectReviewExamples(pastComments);
@@ -74,7 +76,10 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
   if (codebase.note !== undefined) {
     core.info(`Codebase context: ${codebase.note}`);
   }
-  core.info(`Using ${String(codebase.snippets.length)} codebase snippet(s) from outside the diff.`);
+  core.info(`Found ${String(codebase.snippets.length)} codebase snippet(s) outside the diff.`);
+  if (gitleaks.note !== undefined) {
+    core.warning(`${gitleaks.note}. Falling back to gitleaks on PATH.`);
+  }
 
   const provider = createAiSdkProvider({
     provider: providerName,
@@ -96,7 +101,7 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
     },
     agentPrompts,
     judgePrompt,
-    staticAnalysis: { cwd: process.cwd() },
+    staticAnalysis: { cwd: process.cwd(), gitleaksBinary: gitleaks.binary },
     minConfidence: parsedThresholds.data.minConfidence,
     maxComments: parsedThresholds.data.maxComments,
     signal,
@@ -106,6 +111,10 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
     if (report.status !== "ok" && report.note !== undefined) {
       core.info(`Static tool "${report.tool}" (${report.status}): ${report.note}`);
     }
+  }
+
+  if (reviewResult.codebaseContextOmitted) {
+    core.warning("Left code outside the diff out of the prompts because gitleaks could not check it for secrets.");
   }
 
   for (const failure of reviewResult.agentFailures) {
