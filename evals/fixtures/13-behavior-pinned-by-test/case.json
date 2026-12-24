@@ -1,0 +1,16 @@
+{
+  "id": "13-behavior-pinned-by-test",
+  "title": "Tidy up label normalization",
+  "description": "Collapses repeated spaces in labels and makes normalizeLabel more consistent.",
+  "expectedFindings": [
+    {
+      "file": "src/labels.ts",
+      "line": 2,
+      "lineTolerance": 1,
+      "keywords": [
+        "case",
+        "lowercase"
+      ]
+    }
+  ]
+}

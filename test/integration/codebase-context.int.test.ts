@@ -153,6 +153,25 @@ describe("collectCodebaseContext", () => {
     });
   });
 
+  it("returns the test case that covers a changed function", async () => {
+    const testCase = ['it("converts seconds", () => {', "  expect(scheduleRetry(2)).toBe(2000);", "});"].join("\n");
+    await writeRepoFile("src/retry.ts", RETRY_SOURCE);
+    await writeRepoFile("src/retry.test.ts", `import { scheduleRetry } from "./retry.js";\n\n${testCase}\n`);
+
+    const outcome = await collectCodebaseContext({ cwd: repoDir, files: [RETRY_DIFF] });
+
+    expect(outcome).toEqual({
+      snippets: [
+        {
+          path: "src/retry.test.ts",
+          startLine: 3,
+          content: testCase,
+          reason: "Tests scheduleRetry, which this PR changes in src/retry.ts.",
+        },
+      ],
+    });
+  });
+
   it("never reads git-ignored files, secret files, or symlinks", async () => {
     const outsideFile = path.join(outsideDir, "stolen.ts");
     await writeFile(outsideFile, "scheduleRetry(1); // outside the repository");

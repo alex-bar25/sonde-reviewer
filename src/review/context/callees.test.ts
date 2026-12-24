@@ -31,6 +31,7 @@ describe("findCalledNames", () => {
         { name: "chargeCard", line: 4, kind: "call" },
       ],
       imports: [],
+      testCases: [],
     };
 
     expect(findCalledNames(CHECKOUT_DIFF, symbols, new Map())).toEqual([
@@ -48,6 +49,7 @@ describe("findCalledNames", () => {
         { name: "round", line: 4, kind: "call" },
       ],
       imports: [],
+      testCases: [],
     };
     const imports = new Map([
       ["charge", { name: "chargeCard", path: "src/payments.ts" }],
@@ -64,7 +66,7 @@ describe("findCalledNames", () => {
 
 function sourceFile(path: string, lineCount: number, definitions: readonly SymbolDefinition[]): SourceFile {
   const source = Array.from({ length: lineCount }, (_, index) => `line ${String(index + 1)}`).join("\n");
-  return { path, source, symbols: { definitions, references: [], imports: [] }, imports: new Map() };
+  return { path, source, symbols: { definitions, references: [], imports: [], testCases: [] }, imports: new Map() };
 }
 
 const CALLED = [{ name: "chargeCard", path: "src/checkout.ts", definedIn: undefined }];
@@ -143,7 +145,12 @@ describe("selectCalleeSnippets", () => {
         {
           path: "src/payments.ts",
           source,
-          symbols: { definitions: [{ name: "chargeCard", startLine: 1, endLine: 1 }], references: [], imports: [] },
+          symbols: {
+            definitions: [{ name: "chargeCard", startLine: 1, endLine: 1 }],
+            references: [],
+            imports: [],
+            testCases: [],
+          },
           imports: new Map(),
         },
       ],

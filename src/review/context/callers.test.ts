@@ -13,7 +13,7 @@ function sourceFile(
   return {
     path,
     source,
-    symbols: { definitions: overrides.definitions ?? [], references, imports: [] },
+    symbols: { definitions: overrides.definitions ?? [], references, imports: [], testCases: [] },
     imports: overrides.imports ?? new Map(),
   };
 }
@@ -69,6 +69,17 @@ describe("selectCallerSnippets", () => {
     });
 
     expect(snippets).toEqual([]);
+  });
+
+  it("leaves test files to the related tests lookup", () => {
+    const call = { name: "scheduleRetry", line: 1, kind: "call" } as const;
+    const snippets = selectCallerSnippets({
+      changedSymbols,
+      candidates: ["src/retry.test.ts", "test/jobs.ts", "src/worker.ts"].map((path) => sourceFile(path, 1, [call])),
+      visibleLines: new Map(),
+    });
+
+    expect(snippets.map((snippet) => snippet.path)).toEqual(["src/worker.ts"]);
   });
 
   it("finds call sites that use a renamed import and says so", () => {
@@ -170,14 +181,16 @@ describe("selectCallerSnippets", () => {
   });
 
   it("stops adding snippets once the token budget is spent", () => {
-    const snippets = selectCallerSnippets({
-      changedSymbols,
-      candidates: ["src/a.ts", "src/b.ts"].map((path) =>
-        sourceFile(path, 20, [{ name: "scheduleRetry", line: 10, kind: "call" }]),
-      ),
-      visibleLines: new Map(),
-      budget: { maxCallersPerSymbol: 3, maxTotalTokens: 40 },
-    });
+    const snippets = selectCallerSnippets(
+      {
+        changedSymbols,
+        candidates: ["src/a.ts", "src/b.ts"].map((path) =>
+          sourceFile(path, 20, [{ name: "scheduleRetry", line: 10, kind: "call" }]),
+        ),
+        visibleLines: new Map(),
+      },
+      { maxPerSymbol: 3, maxTotalTokens: 40 },
+    );
 
     expect(snippets.map((snippet) => snippet.path)).toEqual(["src/a.ts"]);
   });

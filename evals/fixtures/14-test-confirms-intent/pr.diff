@@ -1,0 +1,16 @@
+diff --git a/src/parse-limit.ts b/src/parse-limit.ts
+new file mode 100644
+index 0000000..1414141
+--- /dev/null
++++ b/src/parse-limit.ts
+@@ -0,0 +1,10 @@
++export function parseLimit(raw: string | undefined): number {
++  if (raw === undefined) {
++    return 50;
++  }
++  const limit = Number.parseInt(raw, 10);
++  if (Number.isNaN(limit) || limit < 0) {
++    return 50;
++  }
++  return limit === 0 ? Number.POSITIVE_INFINITY : limit;
++}

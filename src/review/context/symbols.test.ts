@@ -78,7 +78,45 @@ describe("loadSymbolExtractor", () => {
       definitions: [{ name: "Banner", startLine: 1, endLine: 3 }],
       references: [{ name: "formatName", line: 2, kind: "call" }],
       imports: [],
+      testCases: [],
     });
+  });
+
+  it.each(["src/ui/Page.tsx", "src/ui/Page.jsx"])("treats rendering a component as a call in %s", (filePath) => {
+    const source = [
+      "const page = (",
+      "  <Layout>",
+      '    <Banner name="Ada" />',
+      "    <span>text</span>",
+      "  </Layout>",
+      ");",
+    ].join("\n");
+
+    expect(extract(filePath, source)?.references).toEqual([
+      { name: "Layout", line: 2, kind: "call" },
+      { name: "Banner", line: 3, kind: "call" },
+    ]);
+  });
+
+  it("extracts the line range of each test case, including modifiers and tables", () => {
+    const source = [
+      'describe("delay", () => {',
+      '  it("waits", () => {',
+      "    expect(delay(1)).toBe(1000);",
+      "  });",
+      '  test.skip("skipped", () => {});',
+      '  it.each([1, 2])("waits %d", (seconds) => {',
+      "    delay(seconds);",
+      "  });",
+      "});",
+      'pattern.test("text");',
+    ].join("\n");
+
+    const ranges = extract("src/delay.test.ts", source)?.testCases ?? [];
+    expect(ranges).toContainEqual({ startLine: 2, endLine: 4 });
+    expect(ranges).toContainEqual({ startLine: 5, endLine: 5 });
+    expect(ranges).toContainEqual({ startLine: 6, endLine: 8 });
+    expect(ranges.filter((range) => range.startLine === 1 || range.startLine === 10)).toEqual([]);
   });
 
   it("parses JavaScript, including function expressions assigned to constants", () => {
@@ -91,6 +129,7 @@ describe("loadSymbolExtractor", () => {
       ],
       references: [{ name: "sum", line: 2, kind: "call" }],
       imports: [],
+      testCases: [],
     });
   });
 
@@ -110,6 +149,7 @@ describe("loadSymbolExtractor", () => {
           definitions: [{ name: "target", startLine: offset + 1, endLine: offset + 3 }],
           references: [{ name: "helper", line: offset + 2, kind: "call" }],
           imports: [],
+          testCases: [],
         });
       }),
     );

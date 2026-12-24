@@ -1,0 +1,12 @@
+diff --git a/src/components/Countdown.tsx b/src/components/Countdown.tsx
+index 1616161..6161616 100644
+--- a/src/components/Countdown.tsx
++++ b/src/components/Countdown.tsx
+@@ -1,6 +1,6 @@
+ import { useRemainingSeconds } from "../hooks/useRemainingSeconds";
+ 
+ export function Countdown({ duration }: { readonly duration: number }) {
+-  const remaining = useRemainingSeconds(duration);
++  const remaining = useRemainingSeconds(Math.round(duration / 1000));
+   return <time>{remaining}s left</time>;
+ }

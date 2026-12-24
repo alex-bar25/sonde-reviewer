@@ -1,0 +1,13 @@
+diff --git a/src/cache.ts b/src/cache.ts
+index 1515151..5151515 100644
+--- a/src/cache.ts
++++ b/src/cache.ts
+@@ -1,6 +1,6 @@
+ const entries = new Map<string, { value: string; expiresAt: number }>();
+ 
+-export function setCache(key: string, value: string, ttlSeconds: number): void {
+-  entries.set(key, { value, expiresAt: Date.now() + ttlSeconds * 1000 });
++export function setCache(key: string, value: string, ttlMs: number): void {
++  entries.set(key, { value, expiresAt: Date.now() + ttlMs });
+ }
+ 

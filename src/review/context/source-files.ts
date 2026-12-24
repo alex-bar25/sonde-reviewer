@@ -1,6 +1,7 @@
 import { constants } from "node:fs";
 import { open, type FileHandle } from "node:fs/promises";
 import path from "node:path";
+import picomatch from "picomatch";
 import { isSecretFile } from "../secret-files.js";
 import { resolveImports, type ResolvedImport } from "./imports.js";
 import { isSupportedSourceFile, type FileSymbols, type SymbolExtractor } from "./symbols.js";
@@ -13,6 +14,9 @@ export interface SourceFile {
 }
 
 const MAX_SOURCE_BYTES = 256 * 1024;
+const TEST_FILE_PATTERNS = ["**/*.{test,spec}.*", "**/{test,tests,__tests__}/**"];
+
+export const isTestFile = picomatch(TEST_FILE_PATTERNS, { dot: true });
 
 export function isContextCandidate(filePath: string): boolean {
   return isSupportedSourceFile(filePath) && !isSecretFile(filePath);

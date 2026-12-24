@@ -1,0 +1,6 @@
+{
+  "id": "14-test-confirms-intent",
+  "title": "Extract parseLimit from the list endpoint",
+  "description": "Moves limit parsing into its own function. No behavior change.",
+  "expectedFindings": []
+}

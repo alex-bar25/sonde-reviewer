@@ -90,8 +90,9 @@ Convention files are read from the PR's base commit through the GitHub API, neve
 - Grammars come from `@vscode/tree-sitter-wasm` (prebuilt, no install scripts). The build copies them and the `web-tree-sitter` runtime into `dist/wasm`.
 - Built so far, for TypeScript, TSX, and JavaScript:
   - Imports: relative `import` statements are resolved against the listed repo files, including renamed imports and `.js` specifiers for TypeScript files. They tell same-named functions apart. Packages, path aliases, re-exports, and `require` are not followed; those names fall back to matching by name.
-  - Callers: call sites of changed functions, methods, and classes (up to 3 per symbol, 3000 tokens). Calls confirmed by an import come first, and calls to a different function with the same name are skipped.
+  - Callers: call sites of changed functions, methods, and classes outside test files (up to 3 per symbol, 3000 tokens). Rendering a React component counts as calling it. Calls confirmed by an import come first, and calls to a different function with the same name are skipped.
   - Callees: definitions of functions and classes that added lines call directly or with `new` (up to 5, 40 lines each, 1500 tokens). The imported or local definition wins. Member calls are skipped, and an unresolved name with more than 2 definitions is treated as ambiguous and skipped.
+  - Related tests: test cases that call a changed symbol, from test files that import the changed file or are named after it (up to 2 per symbol, 1500 tokens). The whole `it` or `test` block is shown, or only the lines around the call when the block is longer than 40 lines. An outdated test is not a finding when the PR states the change is intended.
   - Eval fixtures can include a `repo/` snapshot so context retrieval is measured.
 - Related repos can be listed in config for cross-repo context.
 - Unsupported languages and parse errors degrade to plain text without failing the review.
