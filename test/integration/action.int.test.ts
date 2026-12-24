@@ -106,7 +106,7 @@ beforeAll(async () => {
 
   await writeFakeTool(
     `cache/gitleaks/8.30.1/${process.arch}/gitleaks`,
-    `cp ../rules/gitleaks.toml '${workDir}/used-rules.toml'; echo '[]'`,
+    `cp ../gitleaks.toml '${workDir}/used-rules.toml'; echo '[]'`,
   );
   await writeWorkFile(`cache/gitleaks/8.30.1/${process.arch}.complete`, "");
   await writeFakeTool("bin/semgrep", `echo '{"results":[]}'`);

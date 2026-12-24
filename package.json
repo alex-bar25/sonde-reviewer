@@ -62,6 +62,7 @@
     "octokit": "^5.0.7",
     "parse-diff": "^0.14.0",
     "picomatch": "^4.0.7",
+    "smol-toml": "^1.9.1",
     "web-tree-sitter": "^0.27.3",
     "zod": "^4.6.7"
   }

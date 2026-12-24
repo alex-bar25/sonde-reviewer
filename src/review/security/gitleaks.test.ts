@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ReviewInput } from "../../core/types.js";
@@ -116,15 +116,42 @@ describe("runGitleaks", () => {
 
     const root = path.dirname(scanDir);
     expect(capturedArgs).toEqual(
-      expect.arrayContaining([
-        "--ignore-gitleaks-allow",
-        "--config",
-        path.join(root, "rules", "gitleaks.toml"),
-        "--gitleaks-ignore-path",
-        path.join(root, "rules"),
-      ]),
+      expect.arrayContaining(["--ignore-gitleaks-allow", "--config", path.join(root, "gitleaks.toml")]),
     );
     expect(existsSync(root)).toBe(false);
+  });
+
+  it("reports a secret under the real path when the file had to be scanned under another name", async () => {
+    const realPath = `src/${"a".repeat(300)}.ts`;
+    const line = { type: "add", content: "token", oldLine: null, newLine: 1 } as const;
+    const result = await runGitleaks({
+      review: {
+        ...EMPTY_REVIEW,
+        files: [
+          {
+            path: realPath,
+            previousPath: null,
+            status: "added",
+            hunks: [{ oldStart: 0, oldLines: 0, newStart: 1, newLines: 1, lines: [line] }],
+          },
+        ],
+      },
+      exec: (_binary, _args, options) => {
+        const scanned = readdirSync(options.cwd, { recursive: true, encoding: "utf8" }).find((file) =>
+          file.endsWith(".txt"),
+        );
+        const report = [{ RuleID: "api-key", Description: "API key", File: scanned, StartLine: 1, Secret: "fake-5" }];
+        return Promise.resolve({
+          exitCode: 2,
+          stdout: JSON.stringify(report),
+          stderr: "",
+          timedOut: false,
+          notFound: false,
+        });
+      },
+    });
+
+    expect(result.value.findings.map(({ finding }) => finding.file)).toEqual([realPath]);
   });
 
   it.each([

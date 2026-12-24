@@ -82,7 +82,7 @@ describe("createScanWorkspace", () => {
     });
 
     const staged = await readAll(contentDir);
-    expect([...staged.keys()]).not.toContain(".gitleaksignore");
+    expect(staged.get(".gitleaksignore")).toBe("");
     expect([...staged.values()].join("\n")).toContain("escaping content");
     expect([...staged.values()].join("\n")).toContain("src/a.ts:github-pat:1");
     expect([...(await readAll(root)).keys()].filter((file) => file.includes("escape"))).toEqual([]);
@@ -99,24 +99,37 @@ describe("createScanWorkspace", () => {
     expect(staged.get(path.join("src", "b.ts"))).toBe("other");
   });
 
-  it("never places a changed file where the trusted config would load it from", async () => {
-    const { contentDir } = await stage(
-      { files: [diffFile("config/shared.toml", [added(1, "[allowlist]")])] },
-      { config: '[extend]\npath = "./config/shared.toml"\n' },
+  it.each([
+    '[extend]\npath = "shared.toml"\n',
+    '[Extend]\nPath = "shared.toml"\n',
+    'extend = { path = "shared.toml" }\n',
+  ])("rejects a config that loads another file: %j", async (config) => {
+    await expect(stage({}, { config })).rejects.toThrow("[extend] path is not supported");
+  });
+
+  it("keeps a changed file in place when the config only mentions its name", async () => {
+    const { contentDir, originalPaths } = await stage(
+      { files: [diffFile("src/a.ts", [added(1, "content")])] },
+      { config: "[[allowlists]]\ndescription = 'not src/a.ts'\npaths = ['docs/']\n" },
     );
 
-    const staged = await readAll(contentDir);
-    expect([...staged.keys()]).not.toContain(path.join("config", "shared.toml"));
-    expect([...staged.values()]).toContain("[allowlist]");
+    expect((await readAll(contentDir)).get(path.join("src", "a.ts"))).toBe("content");
+    expect(originalPaths.size).toBe(0);
   });
 
   it("uses the rules from the base branch, or the gitleaks defaults when there are none", async () => {
-    const trusted = await stage({}, { config: "title = 'ours'", ignore: "docs/example.md:github-pat:3" });
-    const defaults = await stage({});
+    const pullRequestIgnore = diffFile(".gitleaksignore", [added(1, "src/a.ts:github-pat:1")]);
+    const trusted = await stage(
+      { files: [pullRequestIgnore] },
+      { config: "title = 'ours'", ignore: "docs/example.md:github-pat:3" },
+    );
+    const defaults = await stage({ files: [pullRequestIgnore] });
 
     expect(await readFile(trusted.configPath, "utf8")).toBe("title = 'ours'");
-    expect(await readFile(path.join(trusted.rulesDir, ".gitleaksignore"), "utf8")).toBe("docs/example.md:github-pat:3");
+    expect(await readFile(path.join(trusted.contentDir, ".gitleaksignore"), "utf8")).toBe(
+      "docs/example.md:github-pat:3",
+    );
     expect(await readFile(defaults.configPath, "utf8")).toBe("[extend]\nuseDefault = true\n");
-    expect(await readdir(defaults.rulesDir)).toEqual(["gitleaks.toml"]);
+    expect(await readFile(path.join(defaults.contentDir, ".gitleaksignore"), "utf8")).toBe("");
   });
 });

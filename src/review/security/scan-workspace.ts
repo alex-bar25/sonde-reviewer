@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { parse as parseToml } from "smol-toml";
 import type { DiffFile, ReviewInput } from "../../core/types.js";
 import { isSafeRepoRelativePath } from "./exec.js";
 
@@ -12,12 +13,11 @@ export interface GitleaksRules {
 export interface ScanWorkspace {
   readonly root: string;
   readonly contentDir: string;
-  readonly rulesDir: string;
   readonly configPath: string;
+  readonly originalPaths: ReadonlyMap<string, string>;
 }
 
 const DEFAULT_CONFIG = "[extend]\nuseDefault = true\n";
-const IGNORE_FILE = ".gitleaksignore";
 
 function newSideText(file: DiffFile): string {
   const lines: string[] = [];
@@ -37,11 +37,17 @@ function removedText(file: DiffFile): string {
     .join("\n");
 }
 
-function canAffectRules(filePath: string, rules: GitleaksRules): boolean {
-  return path.posix.normalize(filePath) === IGNORE_FILE || (rules.config?.includes(filePath) ?? false);
+function loadsAnotherFile(config: string): boolean {
+  return Object.entries(parseToml(config)).some(
+    ([key, value]) =>
+      key.toLowerCase() === "extend" && Object.keys(value).some((option) => option.toLowerCase() === "path"),
+  );
 }
 
 async function tryWriteAtPath(contentDir: string, file: DiffFile): Promise<boolean> {
+  if (!isSafeRepoRelativePath(file.path)) {
+    return false;
+  }
   const target = path.join(contentDir, file.path);
   try {
     await mkdir(path.dirname(target), { recursive: true });
@@ -52,55 +58,54 @@ async function tryWriteAtPath(contentDir: string, file: DiffFile): Promise<boole
   }
 }
 
-function textsWithoutPath(review: ReviewInput, files: readonly DiffFile[], unplaced: readonly DiffFile[]): string[] {
+function textsWithoutPath(review: ReviewInput, files: readonly DiffFile[]): string[] {
   return [
     review.title,
     review.description,
     ...files.map(removedText),
-    ...unplaced.map(newSideText),
     ...(review.conventions ?? []).map((convention) => convention.content),
     ...(review.reviewExamples ?? []).flatMap((example) => [example.diffHunk, example.comment]),
     ...(review.codebaseContext ?? []).map((snippet) => snippet.content),
   ].filter((text) => text.length > 0);
 }
 
-async function writeRules(rulesDir: string, configPath: string, rules: GitleaksRules): Promise<void> {
-  await mkdir(rulesDir);
-  await writeFile(configPath, rules.config ?? DEFAULT_CONFIG);
-  if (rules.ignore !== undefined) {
-    await writeFile(path.join(rulesDir, IGNORE_FILE), rules.ignore);
-  }
-}
-
-async function writeContent(contentDir: string, review: ReviewInput, rules: GitleaksRules): Promise<void> {
+async function writeContent(contentDir: string, review: ReviewInput): Promise<Map<string, string>> {
   const files = review.files.filter((file) => file.status !== "deleted");
-  await mkdir(contentDir);
   const unplaced: DiffFile[] = [];
   for (const file of files) {
-    const canKeepPath = isSafeRepoRelativePath(file.path) && !canAffectRules(file.path, rules);
-    if (!canKeepPath || !(await tryWriteAtPath(contentDir, file))) {
+    if (!(await tryWriteAtPath(contentDir, file))) {
       unplaced.push(file);
     }
   }
+
   const unnamedDir = await mkdtemp(path.join(contentDir, "sonde-"));
-  for (const [index, text] of textsWithoutPath(review, files, unplaced).entries()) {
-    await writeFile(path.join(unnamedDir, `${String(index)}.txt`), text);
+  const originalPaths = new Map<string, string>();
+  for (const [index, file] of unplaced.entries()) {
+    const name = `file-${String(index)}.txt`;
+    await writeFile(path.join(unnamedDir, name), newSideText(file));
+    originalPaths.set(`${path.basename(unnamedDir)}/${name}`, file.path);
   }
+  for (const [index, text] of textsWithoutPath(review, files).entries()) {
+    await writeFile(path.join(unnamedDir, `text-${String(index)}.txt`), text);
+  }
+  return originalPaths;
 }
 
 export async function createScanWorkspace(review: ReviewInput, rules: GitleaksRules): Promise<ScanWorkspace> {
+  const config = rules.config ?? DEFAULT_CONFIG;
+  if (loadsAnotherFile(config)) {
+    throw new Error("[extend] path is not supported in .gitleaks.toml");
+  }
+
   const root = await mkdtemp(path.join(tmpdir(), "sonde-scan-"));
-  const rulesDir = path.join(root, "rules");
-  const workspace = {
-    root,
-    contentDir: path.join(root, "content"),
-    rulesDir,
-    configPath: path.join(rulesDir, "gitleaks.toml"),
-  };
+  const contentDir = path.join(root, "content");
+  const configPath = path.join(root, "gitleaks.toml");
   try {
-    await writeRules(rulesDir, workspace.configPath, rules);
-    await writeContent(workspace.contentDir, review, rules);
-    return workspace;
+    await writeFile(configPath, config);
+    await mkdir(contentDir);
+    await writeFile(path.join(contentDir, ".gitleaksignore"), rules.ignore ?? "");
+    const originalPaths = await writeContent(contentDir, review);
+    return { root, contentDir, configPath, originalPaths };
   } catch (error) {
     await rm(root, { recursive: true, force: true });
     throw error;

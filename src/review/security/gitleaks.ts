@@ -63,6 +63,14 @@ function recoverPartialReport(stdout: string, cwd: string): ParsedGitleaksOutput
   }
 }
 
+function restorePaths(output: ParsedGitleaksOutput, originalPaths: ReadonlyMap<string, string>): ParsedGitleaksOutput {
+  const findings = output.findings.map((item) => {
+    const file = originalPaths.get(item.finding.file) ?? item.finding.file;
+    return { ...item, finding: { ...item.finding, file } };
+  });
+  return { ...output, findings };
+}
+
 interface GitleaksRunOptions extends Omit<ToolRunOptions, "cwd"> {
   readonly review: ReviewInput;
   readonly rules?: GitleaksRules | undefined;
@@ -83,8 +91,6 @@ function scanWorkspace(
       "--ignore-gitleaks-allow",
       "--config",
       workspace.configPath,
-      "--gitleaks-ignore-path",
-      workspace.rulesDir,
       "--exit-code",
       String(LEAKS_FOUND_EXIT_CODE),
       "--report-format",
@@ -94,8 +100,8 @@ function scanWorkspace(
     ],
     options: { cwd, signal: options.signal, exec: options.exec },
     isAcceptableResult: (result) => result.exitCode === 0 || result.exitCode === LEAKS_FOUND_EXIT_CODE,
-    parse: (stdout) => parseGitleaksOutput(stdout, cwd),
-    recoverPartial: (stdout) => recoverPartialReport(stdout, cwd),
+    parse: (stdout) => restorePaths(parseGitleaksOutput(stdout, cwd), workspace.originalPaths),
+    recoverPartial: (stdout) => restorePaths(recoverPartialReport(stdout, cwd), workspace.originalPaths),
     emptyValue: EMPTY_GITLEAKS_OUTPUT,
     safeParseErrorNote: "Failed to parse gitleaks JSON output",
   });
