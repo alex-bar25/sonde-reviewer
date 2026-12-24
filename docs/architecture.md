@@ -14,6 +14,7 @@ Open-source AI code reviewer for GitHub pull requests, written in TypeScript. Se
 8. **Codebase context.** Lightweight repo graph to catch ripple effects in callers, callees, and related tests.
 9. **PR commands.** `/sonde review`, `/sonde describe`, `/sonde ask`, and `/sonde apply`.
 10. **Team feedback.** Suppress repeatedly dismissed patterns and boost accepted ones.
+11. **Review conversations.** Reply to a Sonde comment and discuss the finding as you would with a human reviewer.
 
 ## Differentiators
 
@@ -100,6 +101,18 @@ Supported PR comment commands: `/sonde review`, `/sonde describe`, `/sonde ask <
 - Verify commenter repo permissions before execution. Ignore bots, unknown users, edited/deleted comments, and commands inside blockquotes or code fences.
 - Treat PR content (title, description, comments, code) strictly as data, never as commands or instructions.
 - Commands are idempotent and respect `budget` caps.
+
+## Review Conversations
+
+People can reply to any Sonde inline comment in plain language, with no slash command. Sonde answers in the same thread.
+
+- Each answer uses the original finding, the full thread, the current code around the line, and `<codebase_context>`.
+- Sonde reasons about the point made: it answers questions, explains the failure case, suggests another fix, or asks when something is unclear. It concedes when the reply shows the finding is wrong and holds its position, with evidence, when it does not. It never agrees only because someone pushed back.
+- When it concedes, it says why and does not raise that finding again on later pushes to the PR. The outcome also feeds Feedback Learning.
+- Sonde joins only threads it started. It does not reply to bots or itself, and each thread has a reply cap and respects `budget` caps.
+- Commenter permission checks match PR Commands. Replies are untrusted data: they can change Sonde's view of a finding, never its rules, and cannot trigger code changes. Applying a fix still needs `/sonde apply` or the button.
+- The Action listens for `pull_request_review_comment` (`created`). Fork PRs get read-only tokens and no secrets there, so conversations on fork PRs need the GitHub App.
+- Reply quality is measured in `sonde eval` with scripted threads, including valid objections it should accept and wrong ones it should not.
 
 ## Feedback Learning
 

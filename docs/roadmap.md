@@ -1,6 +1,6 @@
 # Roadmap
 
-V1 includes items 1 through 21, built in order so each step produces working, tested software. Item 22 is post-v1. Update this checklist as items are completed.
+V1 includes items 1 through 22, built in order so each step produces working, tested software. Item 23 is post-v1. Update this checklist as items are completed.
 
 1. [x] Project skeleton, ESLint module boundary rules, CI (lint, format:check, typecheck, test, build)
 2. [x] Minimal pipeline: fetch diff, one agent behind `LlmProvider`, post inline comments, triggered by a GitHub Action on PR open
@@ -14,27 +14,28 @@ V1 includes items 1 through 21, built in order so each step produces working, te
 10. [ ] Suggestion blocks and paste-ready prompts
 11. [ ] YAML config and `sonde init`
 12. [ ] PR commands: `/sonde describe` and `/sonde ask` with commenter permission checks
-13. [ ] GitHub App and apply button (Checks API), `/sonde apply` fallback
-14. [ ] Cost tracking, budget caps, and cross-model judge config
-15. [ ] Provider plugin system: npm and executable plugins, OpenAI-compatible endpoints, local Ollama mode
-16. [ ] PR walkthrough with risk map
-17. [ ] Feedback learning: suppress dismissed patterns, boost accepted ones
-18. [ ] Sandbox and verified fixes: build, lint, and tests before showing the Apply button
-19. [ ] Public calibration: `sonde eval` report and per-repo acceptance stats
-20. [ ] Proof-by-test: reproduce suspected bugs with a failing test
-21. [ ] Docs, README with eval numbers, v1 release (npm package, GitHub Action, App container image)
-22. [ ] Post-v1: learned scorer trained on eval and feedback data, GitLab and Bitbucket support
+13. [ ] Review conversations: reply to any Sonde comment and discuss it in the thread; Sonde explains, concedes, or defends the finding using the code and the thread so far
+14. [ ] GitHub App and apply button (Checks API), `/sonde apply` fallback
+15. [ ] Cost tracking, budget caps, and cross-model judge config
+16. [ ] Provider plugin system: npm and executable plugins, OpenAI-compatible endpoints, local Ollama mode
+17. [ ] PR walkthrough with risk map
+18. [ ] Feedback learning: suppress dismissed patterns, boost accepted ones
+19. [ ] Sandbox and verified fixes: build, lint, and tests before showing the Apply button
+20. [ ] Public calibration: `sonde eval` report and per-repo acceptance stats
+21. [ ] Proof-by-test: reproduce suspected bugs with a failing test
+22. [ ] Docs, README with eval numbers, v1 release (npm package, GitHub Action, App container image)
+23. [ ] Post-v1: learned scorer trained on eval and feedback data, GitLab and Bitbucket support
 
 ## Follow-ups
 
 Known gaps found after step 6. Each names the step that should close it.
 
-- [ ] Re-running on `synchronize` posts duplicate inline comments. Update or skip prior comments (step 9 for the Action, step 13 for the App).
+- [ ] Re-running on `synchronize` posts duplicate inline comments. Update or skip prior comments (step 9 for the Action, step 14 for the App).
 - [ ] Agent findings are merged by `file:line`, so two different bugs on one line collapse into one. Merge by location and title or category (step 9).
 - [ ] Static tool notes and agent failures only reach the Action log. Show them in the summary comment (step 9).
 - [ ] gitleaks runs `dir .` over the whole checkout and filters to diff lines afterward. Limit the scan to changed files or the PR commit range (step 8).
-- [ ] The Action does not install Semgrep or gitleaks, and GitHub-hosted runners do not ship them, so both report `unavailable`. Add pinned, checksum-verified setup or document it (step 21 at the latest).
-- [ ] `sonde eval` drops agent failures, so a failing agent silently lowers recall. Report failures per case (step 19).
-- [ ] `sonde eval` scores only findings that pass the threshold. Add precision and recall per threshold for calibration (step 19).
-- [ ] The eval set is saturated: all 10 fixtures pass on both `claude-haiku-5-5` and `claude-opus-5-5`, so it cannot show whether a prompt change helps. Add harder fixtures, including near-miss clean cases (step 19).
-- [ ] LLM requests set no timeout of their own, so they rely on Node `fetch` defaults (300 s for headers and for the body) and 2 retries. One stalled call can hold a review for about 15 minutes. Add an explicit request timeout (step 14).
+- [ ] The Action does not install Semgrep or gitleaks, and GitHub-hosted runners do not ship them, so both report `unavailable`. Add pinned, checksum-verified setup or document it (step 22 at the latest).
+- [ ] `sonde eval` drops agent failures, so a failing agent silently lowers recall. Report failures per case (step 20).
+- [ ] `sonde eval` scores only findings that pass the threshold. Add precision and recall per threshold for calibration (step 20).
+- [ ] The eval set is saturated: all 10 fixtures pass on both `claude-haiku-5-5` and `claude-opus-5-5`, so it cannot show whether a prompt change helps. Add harder fixtures, including near-miss clean cases (step 20).
+- [ ] LLM requests set no timeout of their own, so they rely on Node `fetch` defaults (300 s for headers and for the body) and 2 retries. One stalled call can hold a review for about 15 minutes. Add an explicit request timeout (step 15).
