@@ -9,7 +9,7 @@ V1 includes items 1 through 22, built in order so each step produces working, te
 5. [x] Specialized agents and path routing
 6. [x] Security: Semgrep and gitleaks integration
 7. [x] Repo convention extraction: lint/format configs, `AGENTS.md`/`CLAUDE.md`, and past maintainer review comments (the recent merged code sample moved to step 8, where it can reuse the context graph)
-8. [ ] Codebase context graph: symbols, imports, callers/callees, retrieval beyond the diff (callers of changed symbols and definitions of called functions in TS/TSX/JS done; imports, related tests, co-change history, more languages, and a recent merged code sample remaining)
+8. [ ] Codebase context graph: symbols, imports, callers/callees, retrieval beyond the diff (callers of changed symbols, definitions of called functions, and relative imports in TS/TSX/JS done; related tests, co-change history, more languages, and a recent merged code sample remaining)
 9. [ ] Rendering: summary comment, severity badges, snapshot tests
 10. [ ] Suggestion blocks and paste-ready prompts
 11. [ ] YAML config and `sonde init`
@@ -38,5 +38,5 @@ Known gaps found after step 6. Each names the step that should close it.
 - [ ] The Action does not install Semgrep, and GitHub-hosted runners do not ship it, so it reports `unavailable`. Add pinned setup or document it (step 22 at the latest).
 - [ ] `sonde eval` drops agent failures, so a failing agent silently lowers recall. Report failures per case (step 20).
 - [ ] `sonde eval` scores only findings that pass the threshold. Add precision and recall per threshold for calibration (step 20).
-- [ ] The eval set is saturated: all 10 fixtures pass on both `claude-haiku-5-5` and `claude-opus-5-5`, so it cannot show whether a prompt change helps. Add harder fixtures, including near-miss clean cases (step 20).
+- [ ] The eval set is saturated: fixtures 01 to 10 all pass on both `claude-haiku-5-5` and `claude-opus-5-5`, so it cannot show whether a prompt change helps. Add harder fixtures, including near-miss clean cases (step 20).
 - [ ] LLM requests set no timeout of their own, so they rely on Node `fetch` defaults (300 s for headers and for the body) and 2 retries. One stalled call can hold a review for about 15 minutes. Add an explicit request timeout (step 15).

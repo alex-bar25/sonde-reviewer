@@ -30,21 +30,44 @@ describe("findCalledNames", () => {
         { name: "push", line: 3, kind: "member" },
         { name: "chargeCard", line: 4, kind: "call" },
       ],
+      imports: [],
     };
 
-    expect(findCalledNames(CHECKOUT_DIFF, symbols)).toEqual([
-      { name: "chargeCard", path: "src/checkout.ts" },
-      { name: "Receipt", path: "src/checkout.ts" },
+    expect(findCalledNames(CHECKOUT_DIFF, symbols, new Map())).toEqual([
+      { name: "chargeCard", path: "src/checkout.ts", definedIn: undefined },
+      { name: "Receipt", path: "src/checkout.ts", definedIn: undefined },
+    ]);
+  });
+
+  it("records where each name is defined, using the original name of renamed imports", () => {
+    const symbols: FileSymbols = {
+      definitions: [{ name: "total", startLine: 6, endLine: 8 }],
+      references: [
+        { name: "charge", line: 2, kind: "call" },
+        { name: "total", line: 3, kind: "call" },
+        { name: "round", line: 4, kind: "call" },
+      ],
+      imports: [],
+    };
+    const imports = new Map([
+      ["charge", { name: "chargeCard", path: "src/payments.ts" }],
+      ["round", { name: "round", path: undefined }],
+    ]);
+
+    expect(findCalledNames(CHECKOUT_DIFF, symbols, imports)).toEqual([
+      { name: "chargeCard", path: "src/checkout.ts", definedIn: "src/payments.ts" },
+      { name: "total", path: "src/checkout.ts", definedIn: "src/checkout.ts" },
+      { name: "round", path: "src/checkout.ts", definedIn: undefined },
     ]);
   });
 });
 
 function sourceFile(path: string, lineCount: number, definitions: readonly SymbolDefinition[]): SourceFile {
   const source = Array.from({ length: lineCount }, (_, index) => `line ${String(index + 1)}`).join("\n");
-  return { path, source, symbols: { definitions, references: [] } };
+  return { path, source, symbols: { definitions, references: [], imports: [] }, imports: new Map() };
 }
 
-const CALLED = [{ name: "chargeCard", path: "src/checkout.ts" }];
+const CALLED = [{ name: "chargeCard", path: "src/checkout.ts", definedIn: undefined }];
 
 describe("selectCalleeSnippets", () => {
   it("returns the full definition of a called function with a reason", () => {
@@ -102,7 +125,7 @@ describe("selectCalleeSnippets", () => {
 
   it("skips names that are defined more than twice or not at all", () => {
     const snippets = selectCalleeSnippets({
-      calledNames: [...CALLED, { name: "setTimeout", path: "src/checkout.ts" }],
+      calledNames: [...CALLED, { name: "setTimeout", path: "src/checkout.ts", definedIn: undefined }],
       candidates: ["src/a.ts", "src/b.ts", "src/c.ts"].map((path) =>
         sourceFile(path, 5, [{ name: "chargeCard", startLine: 1, endLine: 2 }]),
       ),
@@ -120,7 +143,8 @@ describe("selectCalleeSnippets", () => {
         {
           path: "src/payments.ts",
           source,
-          symbols: { definitions: [{ name: "chargeCard", startLine: 1, endLine: 1 }], references: [] },
+          symbols: { definitions: [{ name: "chargeCard", startLine: 1, endLine: 1 }], references: [], imports: [] },
+          imports: new Map(),
         },
       ],
       visibleLines: new Map(),
@@ -129,10 +153,52 @@ describe("selectCalleeSnippets", () => {
     expect(snippets.map((snippet) => snippet.content)).toEqual([source]);
   });
 
+  it("returns only the imported definition when several files define the name", () => {
+    const candidates = ["src/a.ts", "src/b.ts", "src/c.ts"].map((path) =>
+      sourceFile(path, 5, [{ name: "chargeCard", startLine: 1, endLine: 2 }]),
+    );
+
+    const snippets = selectCalleeSnippets({
+      calledNames: [{ name: "chargeCard", path: "src/checkout.ts", definedIn: "src/b.ts" }],
+      candidates,
+      visibleLines: new Map(),
+    });
+
+    expect(snippets.map((snippet) => snippet.path)).toEqual(["src/b.ts"]);
+  });
+
+  it("falls back to matching by name when the imported file only re-exports it", () => {
+    const snippets = selectCalleeSnippets({
+      calledNames: [{ name: "chargeCard", path: "src/checkout.ts", definedIn: "src/index.ts" }],
+      candidates: [sourceFile("src/payments.ts", 5, [{ name: "chargeCard", startLine: 1, endLine: 2 }])],
+      visibleLines: new Map(),
+    });
+
+    expect(snippets.map((snippet) => snippet.path)).toEqual(["src/payments.ts"]);
+  });
+
+  it("returns same-named functions that two changed files import from different places, once each", () => {
+    const candidates = ["src/a.ts", "src/b.ts"].map((path) =>
+      sourceFile(path, 5, [{ name: "chargeCard", startLine: 1, endLine: 2 }]),
+    );
+
+    const snippets = selectCalleeSnippets({
+      calledNames: [
+        { name: "chargeCard", path: "src/one.ts", definedIn: "src/b.ts" },
+        { name: "chargeCard", path: "src/two.ts", definedIn: "src/a.ts" },
+        { name: "chargeCard", path: "src/three.ts", definedIn: undefined },
+      ],
+      candidates,
+      visibleLines: new Map(),
+    });
+
+    expect(snippets.map((snippet) => snippet.path)).toEqual(["src/b.ts", "src/a.ts"]);
+  });
+
   it("stops at the maximum number of callees", () => {
     const names = ["one", "two", "three"];
     const snippets = selectCalleeSnippets({
-      calledNames: names.map((name) => ({ name, path: "src/checkout.ts" })),
+      calledNames: names.map((name) => ({ name, path: "src/checkout.ts", definedIn: undefined })),
       candidates: names.map((name) => sourceFile(`src/${name}.ts`, 5, [{ name, startLine: 1, endLine: 2 }])),
       visibleLines: new Map(),
       budget: { maxCallees: 2, maxLinesPerDefinition: 40, maxTotalTokens: 1500 },
@@ -144,8 +210,8 @@ describe("selectCalleeSnippets", () => {
   it("stops adding definitions once the token budget is spent", () => {
     const snippets = selectCalleeSnippets({
       calledNames: [
-        { name: "first", path: "src/checkout.ts" },
-        { name: "second", path: "src/checkout.ts" },
+        { name: "first", path: "src/checkout.ts", definedIn: undefined },
+        { name: "second", path: "src/checkout.ts", definedIn: undefined },
       ],
       candidates: [
         sourceFile("src/first.ts", 10, [{ name: "first", startLine: 1, endLine: 7 }]),

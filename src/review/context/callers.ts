@@ -1,16 +1,25 @@
 import type { CodeSnippet, DiffFile } from "../../core/types.js";
 import { encodeText } from "../tokens.js";
-import type { FileSymbols, SymbolDefinition } from "./symbols.js";
+import type { ResolvedImport } from "./imports.js";
+import type { FileSymbols, SymbolDefinition, SymbolReference } from "./symbols.js";
 
 export interface SourceFile {
   readonly path: string;
   readonly source: string;
   readonly symbols: FileSymbols;
+  readonly imports: ReadonlyMap<string, ResolvedImport>;
 }
 
 export interface ChangedSymbol {
   readonly name: string;
   readonly path: string;
+}
+
+type CallMatch = "confirmed" | "possible" | "unrelated";
+
+interface CallSite {
+  readonly file: SourceFile;
+  readonly reference: SymbolReference;
 }
 
 interface CallerBudget {
@@ -63,7 +72,9 @@ export function findChangedDefinitions(file: DiffFile, symbols: FileSymbols): Sy
   return symbols.definitions.filter((definition) => changed.has(definition));
 }
 
-function callSiteSnippet(file: SourceFile, line: number, symbol: ChangedSymbol): CodeSnippet {
+function callSiteSnippet({ file, reference }: CallSite, symbol: ChangedSymbol): CodeSnippet {
+  const { line, name } = reference;
+  const alias = name === symbol.name ? "" : ` (imported as ${name})`;
   const lines = file.source.split("\n");
   const startLine = Math.max(1, line - CONTEXT_RADIUS);
   const endLine = Math.min(lines.length, line + CONTEXT_RADIUS);
@@ -71,7 +82,7 @@ function callSiteSnippet(file: SourceFile, line: number, symbol: ChangedSymbol):
     path: file.path,
     startLine,
     content: lines.slice(startLine - 1, endLine).join("\n"),
-    reason: `Calls ${symbol.name}, which this PR changes in ${symbol.path}.`,
+    reason: `Calls ${symbol.name}${alias}, which this PR changes in ${symbol.path}.`,
   };
 }
 
@@ -84,33 +95,61 @@ function isCovered(snippets: readonly CodeSnippet[], path: string, line: number)
   );
 }
 
+function definesName(file: SourceFile | undefined, name: string): boolean {
+  return file?.symbols.definitions.some((definition) => definition.name === name) ?? false;
+}
+
+function matchCall(
+  { file, reference }: CallSite,
+  symbol: ChangedSymbol,
+  filesByPath: ReadonlyMap<string, SourceFile>,
+): CallMatch {
+  const imported = reference.kind === "member" ? undefined : file.imports.get(reference.name);
+  if ((imported?.name ?? reference.name) !== symbol.name) {
+    return "unrelated";
+  }
+  if (reference.kind === "member") {
+    return "possible";
+  }
+  const definedIn = imported !== undefined ? imported.path : file.path;
+  if (definedIn === symbol.path) {
+    return "confirmed";
+  }
+  const definingFile = definedIn !== undefined ? filesByPath.get(definedIn) : undefined;
+  return definesName(definingFile, symbol.name) ? "unrelated" : "possible";
+}
+
 function callSitesOf(
   symbol: ChangedSymbol,
-  candidates: readonly SourceFile[],
+  filesByPath: ReadonlyMap<string, SourceFile>,
   visibleLines: ReadonlyMap<string, ReadonlySet<number>>,
-): { readonly file: SourceFile; readonly line: number }[] {
-  return candidates.flatMap((file) =>
+): CallSite[] {
+  const sites = [...filesByPath.values()].flatMap((file) =>
     file.symbols.references
-      .filter(
-        (reference) => reference.name === symbol.name && !(visibleLines.get(file.path)?.has(reference.line) ?? false),
-      )
-      .map((reference) => ({ file, line: reference.line })),
+      .filter((reference) => !(visibleLines.get(file.path)?.has(reference.line) ?? false))
+      .map((reference) => ({ file, reference })),
   );
+  const byMatch = Map.groupBy(sites, (site) => matchCall(site, symbol, filesByPath));
+  return [...(byMatch.get("confirmed") ?? []), ...(byMatch.get("possible") ?? [])];
 }
 
 export function selectCallerSnippets(input: CallerSearchInput): CodeSnippet[] {
   const budget = input.budget ?? DEFAULT_CALLER_BUDGET;
-  const candidates = input.candidates.toSorted((left, right) => left.path.localeCompare(right.path));
+  const filesByPath = new Map(
+    input.candidates
+      .toSorted((left, right) => left.path.localeCompare(right.path))
+      .map((file): [string, SourceFile] => [file.path, file]),
+  );
   const selected: CodeSnippet[] = [];
   let remainingTokens = budget.maxTotalTokens;
 
   for (const symbol of input.changedSymbols) {
     let kept = 0;
-    for (const site of callSitesOf(symbol, candidates, input.visibleLines)) {
-      if (kept >= budget.maxCallersPerSymbol || isCovered(selected, site.file.path, site.line)) {
+    for (const site of callSitesOf(symbol, filesByPath, input.visibleLines)) {
+      if (kept >= budget.maxCallersPerSymbol || isCovered(selected, site.file.path, site.reference.line)) {
         continue;
       }
-      const snippet = callSiteSnippet(site.file, site.line, symbol);
+      const snippet = callSiteSnippet(site, symbol);
       const tokens = encodeText(snippet.content).length;
       if (tokens > remainingTokens) {
         return selected;

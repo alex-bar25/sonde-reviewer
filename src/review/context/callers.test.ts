@@ -31,6 +31,7 @@ const RETRY_SYMBOLS: FileSymbols = {
     { name: "drain", startLine: 6, endLine: 9 },
   ],
   references: [],
+  imports: [],
 };
 
 describe("findChangedDefinitions", () => {
@@ -59,9 +60,19 @@ describe("findChangedDefinitions", () => {
   });
 });
 
-function sourceFile(path: string, lineCount: number, references: FileSymbols["references"]): SourceFile {
+function sourceFile(
+  path: string,
+  lineCount: number,
+  references: FileSymbols["references"],
+  overrides: { readonly imports?: SourceFile["imports"]; readonly definitions?: FileSymbols["definitions"] } = {},
+): SourceFile {
   const source = Array.from({ length: lineCount }, (_, index) => `line ${String(index + 1)}`).join("\n");
-  return { path, source, symbols: { definitions: [], references } };
+  return {
+    path,
+    source,
+    symbols: { definitions: overrides.definitions ?? [], references, imports: [] },
+    imports: overrides.imports ?? new Map(),
+  };
 }
 
 describe("selectCallerSnippets", () => {
@@ -115,6 +126,78 @@ describe("selectCallerSnippets", () => {
     });
 
     expect(snippets).toEqual([]);
+  });
+
+  it("finds call sites that use a renamed import and says so", () => {
+    const snippets = selectCallerSnippets({
+      changedSymbols,
+      candidates: [
+        sourceFile("src/jobs.ts", 1, [{ name: "retry", line: 1, kind: "call" }], {
+          imports: new Map([["retry", { name: "scheduleRetry", path: "src/retry.ts" }]]),
+        }),
+      ],
+      visibleLines: new Map(),
+    });
+
+    expect(snippets.map((snippet) => snippet.reason)).toEqual([
+      "Calls scheduleRetry (imported as retry), which this PR changes in src/retry.ts.",
+    ]);
+  });
+
+  it("skips calls to a different function that has the same name", () => {
+    const definitions = [{ name: "scheduleRetry", startLine: 1, endLine: 1 }];
+    const snippets = selectCallerSnippets({
+      changedSymbols,
+      candidates: [
+        sourceFile("src/mail/retry.ts", 1, [], { definitions }),
+        sourceFile("src/mail/send.ts", 1, [{ name: "scheduleRetry", line: 1, kind: "call" }], {
+          imports: new Map([["scheduleRetry", { name: "scheduleRetry", path: "src/mail/retry.ts" }]]),
+        }),
+        sourceFile("src/local.ts", 5, [{ name: "scheduleRetry", line: 5, kind: "call" }], { definitions }),
+        sourceFile("src/renamed.ts", 1, [{ name: "scheduleRetry", line: 1, kind: "call" }], {
+          imports: new Map([["scheduleRetry", { name: "retryLater", path: "src/retry.ts" }]]),
+        }),
+      ],
+      visibleLines: new Map(),
+    });
+
+    expect(snippets).toEqual([]);
+  });
+
+  it("keeps calls it cannot trace, such as re-exports, packages, and methods", () => {
+    const call = { name: "scheduleRetry", line: 1, kind: "call" } as const;
+    const snippets = selectCallerSnippets({
+      changedSymbols,
+      candidates: [
+        sourceFile("src/a.ts", 1, [call], {
+          imports: new Map([["scheduleRetry", { name: "scheduleRetry", path: "src/index.ts" }]]),
+        }),
+        sourceFile("src/b.ts", 1, [call], {
+          imports: new Map([["scheduleRetry", { name: "scheduleRetry", path: undefined }]]),
+        }),
+        sourceFile("src/c.ts", 1, [{ ...call, kind: "member" }]),
+      ],
+      visibleLines: new Map(),
+    });
+
+    expect(snippets.map((snippet) => snippet.path)).toEqual(["src/a.ts", "src/b.ts", "src/c.ts"]);
+  });
+
+  it("spends the per-symbol limit on confirmed imports before name matches", () => {
+    const call = { name: "scheduleRetry", line: 1, kind: "call" } as const;
+    const imports = new Map([["scheduleRetry", { name: "scheduleRetry", path: "src/retry.ts" }]]);
+    const snippets = selectCallerSnippets({
+      changedSymbols,
+      candidates: [
+        sourceFile("src/a.ts", 1, [call]),
+        sourceFile("src/b.ts", 1, [call]),
+        sourceFile("src/y.ts", 1, [call], { imports }),
+        sourceFile("src/z.ts", 1, [call], { imports }),
+      ],
+      visibleLines: new Map(),
+    });
+
+    expect(snippets.map((snippet) => snippet.path)).toEqual(["src/y.ts", "src/z.ts", "src/a.ts"]);
   });
 
   it("keeps at most three call sites per changed symbol, in path order", () => {

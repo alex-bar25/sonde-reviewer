@@ -1,0 +1,6 @@
+{
+  "id": "12-unrelated-namesake-caller",
+  "title": "Take invoice amounts in cents",
+  "description": "formatAmount in billing now takes integer cents. Its only caller, the invoice label, passes cents.",
+  "expectedFindings": []
+}
