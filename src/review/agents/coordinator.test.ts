@@ -192,7 +192,12 @@ describe("runCoordinator", () => {
         review: MIXED_REVIEW,
         agentPrompts: AGENT_PROMPTS,
       }),
-    ).rejects.toSatisfy((error: unknown) => error instanceof AggregateError && error.errors.length === 3);
+    ).rejects.toSatisfy(
+      (error: unknown) =>
+        error instanceof AggregateError &&
+        error.errors.length === 3 &&
+        error.message === "All 3 review agents failed. frontend: fail 1; backend: fail 2; security: fail 3",
+    );
   });
 
   it("returns empty output without calling provider when no files route to any agent", async () => {

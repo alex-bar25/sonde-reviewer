@@ -1,3 +1,4 @@
+import { errorMessage } from "../../core/errors.js";
 import {
   addUsage,
   EMPTY_USAGE,
@@ -126,9 +127,10 @@ export async function runCoordinator(input: CoordinatorInput): Promise<Coordinat
     if (failures.length === 1 && first !== undefined) {
       throw first.error;
     }
+    const reasons = failures.map(({ role, error }) => `${role}: ${errorMessage(error)}`);
     throw new AggregateError(
       failures.map((failure) => failure.error),
-      `All ${String(failures.length)} review agents failed`,
+      `All ${String(failures.length)} review agents failed. ${reasons.join("; ")}`,
     );
   }
 
