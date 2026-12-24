@@ -40,7 +40,7 @@ export function parseGitleaksOutput(rawJson: string, cwd?: string): ParsedGitlea
         line: entry.StartLine,
         severity: "critical",
         title: `Potential secret detected (${entry.RuleID})`,
-        body: `${entry.Description}. Remove this secret from the diff and rotate the exposed credential.`,
+        body: `${entry.Description.replace(/\.$/, "")}. Remove this secret from the diff and rotate the exposed credential.`,
       },
     };
   });

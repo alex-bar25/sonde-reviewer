@@ -35,6 +35,16 @@ describe("parseGitleaksOutput", () => {
     expect(parsed.detectedSecrets).toEqual([rawSecret]);
   });
 
+  it("does not double the period when the rule description already ends with one", () => {
+    const raw = JSON.stringify([
+      { RuleID: "github-pat", Description: "Uncovered a GitHub token.", File: "a.ts", StartLine: 1 },
+    ]);
+
+    expect(parseGitleaksOutput(raw).findings[0]?.finding.body).toBe(
+      "Uncovered a GitHub token. Remove this secret from the diff and rotate the exposed credential.",
+    );
+  });
+
   it("returns empty findings for an empty or null report, but rejects missing output", () => {
     expect(() => parseGitleaksOutput("")).toThrow(SyntaxError);
     expect(parseGitleaksOutput("null")).toEqual({ findings: [], detectedSecrets: [] });
