@@ -149,6 +149,22 @@ describe("renderReviewBody", () => {
     expect(body).not.toContain("Prompt for all review comments");
   });
 
+  it("lists the over-limit findings that fit and counts the rest instead of dropping them all", () => {
+    const overLimit = [
+      { ...FINDING, title: "Too long to show", body: "z".repeat(61_000) },
+      ...Array.from({ length: 80 }, () => ({ ...FINDING, body: "y".repeat(2000) })),
+    ];
+
+    const body = renderReviewBody({ ...SUMMARY, overLimit });
+    const listed = body.split("y".repeat(2000)).length - 1;
+
+    expect(body).toContain("More findings (81)");
+    expect(listed).toBeGreaterThan(10);
+    expect(body).toContain(`and ${String(81 - listed)} more that do not fit here`);
+    expect(body).not.toContain("Too long to show");
+    expect(body.length).toBeLessThan(65_536);
+  });
+
   it("stays under GitHub's body limit with many findings and files", () => {
     const overLimit = Array.from({ length: 80 }, () => ({ ...FINDING, body: "y".repeat(2000) }));
     const files = Array.from({ length: 3000 }, (_, index) => changedFile(`src/file-${String(index)}.ts`));

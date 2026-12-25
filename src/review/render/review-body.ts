@@ -20,6 +20,8 @@ export interface ReviewSummary {
 
 const MAX_REVIEW_LENGTH = 60_000;
 const MAX_LISTED_FILES = 100;
+const MAX_OVER_LIMIT_LENGTH = 30_000;
+const ENTRY_SEPARATOR = "\n\n---\n\n";
 
 const TOOL_STATUS = { ok: "ran", unavailable: "not installed", error: "failed, see the Action log" } as const;
 
@@ -45,7 +47,19 @@ function renderOverLimit(findings: readonly ReviewedFinding[]): string {
     const location = `\`${finding.file.replaceAll("`", "")}\`, ${describeLines(finding)}`;
     return `${renderBadges(finding)}\n\n**${escapeLine(finding.title)}** (${location})\n\n${escapeMarkdown(finding.body)}`;
   });
-  const list = collapsible(`⚠️ More findings (${String(findings.length)})`, entries.join("\n\n---\n\n"));
+  const shown: string[] = [];
+  let length = 0;
+  for (const entry of entries) {
+    if (length + entry.length <= MAX_OVER_LIMIT_LENGTH) {
+      shown.push(entry);
+      length += entry.length + ENTRY_SEPARATOR.length;
+    }
+  }
+  const hidden = entries.length - shown.length;
+  if (hidden > 0) {
+    shown.push(`and ${String(hidden)} more that do not fit here`);
+  }
+  const list = collapsible(`⚠️ More findings (${String(findings.length)})`, shown.join(ENTRY_SEPARATOR));
   return alertBox("CAUTION", `Some findings are over the comment limit and were not posted inline.\n\n${list}`);
 }
 
