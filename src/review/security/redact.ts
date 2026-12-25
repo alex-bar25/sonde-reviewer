@@ -2,11 +2,11 @@ import type { Finding, ReviewInput } from "../../core/types.js";
 
 export const REDACTED = "[REDACTED]";
 
-const MIN_SECRET_LINE_LENGTH = 8;
+const KEY_MATERIAL_LINE = /^[A-Za-z0-9+/=]{16,}$/;
 
 function secretParts(secret: string): string[] {
   const lines = secret.split(/\r?\n/).map((line) => line.trim());
-  return lines.length === 1 ? [secret] : [secret, ...lines.filter((line) => line.length >= MIN_SECRET_LINE_LENGTH)];
+  return [secret, ...lines.filter((line) => KEY_MATERIAL_LINE.test(line))];
 }
 
 export function createSecretRedactor(secrets: readonly string[]): (text: string) => string {

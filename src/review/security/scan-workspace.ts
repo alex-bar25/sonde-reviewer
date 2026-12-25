@@ -44,6 +44,10 @@ function loadsAnotherFile(config: string): boolean {
   );
 }
 
+function writeScanFile(target: string, text: string): Promise<void> {
+  return writeFile(target, `${text}\n`, { flag: "wx" });
+}
+
 async function tryWriteAtPath(contentDir: string, file: DiffFile): Promise<boolean> {
   if (!isSafeRepoRelativePath(file.path)) {
     return false;
@@ -51,7 +55,7 @@ async function tryWriteAtPath(contentDir: string, file: DiffFile): Promise<boole
   const target = path.join(contentDir, file.path);
   try {
     await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(target, newSideText(file), { flag: "wx" });
+    await writeScanFile(target, newSideText(file));
     return true;
   } catch {
     return false;
@@ -82,11 +86,11 @@ async function writeContent(contentDir: string, review: ReviewInput): Promise<Ma
   const originalPaths = new Map<string, string>();
   for (const [index, file] of unplaced.entries()) {
     const name = `file-${String(index)}.txt`;
-    await writeFile(path.join(unnamedDir, name), newSideText(file));
+    await writeScanFile(path.join(unnamedDir, name), newSideText(file));
     originalPaths.set(`${path.basename(unnamedDir)}/${name}`, file.path);
   }
   for (const [index, text] of textsWithoutPath(review, files).entries()) {
-    await writeFile(path.join(unnamedDir, `text-${String(index)}.txt`), text);
+    await writeScanFile(path.join(unnamedDir, `text-${String(index)}.txt`), text);
   }
   return originalPaths;
 }

@@ -62,7 +62,7 @@ Implemented behind a `Scorer` interface (`src/review/score`):
 - Static tools (Semgrep, gitleaks) run via `execa`. The Action installs a pinned, checksum-verified gitleaks on Linux and macOS with `@actions/tool-cache`; otherwise both tools come from `PATH`. Missing binaries degrade gracefully with a note and are checked by `sonde doctor`.
 - gitleaks scans a temporary copy of exactly the text that can reach a prompt: diff lines (added, context, and removed), title, description, conventions, past comments, and codebase context. Rules come from `.gitleaks.toml` and `.gitleaksignore` on the base commit, or the gitleaks defaults. A config that loads another file through `[extend] path` is rejected, and the scan is reported as failed. Inline `gitleaks:allow` comments are ignored, so a PR cannot hide a secret from the scan. File names that the trusted rules skip stay skipped; the gitleaks defaults skip lockfiles, `go.mod`, and `node_modules`, for example.
 - The scan must succeed before any text goes to a model. If gitleaks is missing, fails, or times out, the pipeline makes no LLM call, the review body says that the review stopped, and the Action run fails.
-- A detected secret is redacted line by line, so a multi-line private key in a diff is covered too.
+- The lines of a multi-line private key are also redacted one by one, because diffs are redacted per line.
 - Findings below threshold are dropped and total inline comments are capped.
 - Thresholds are tuned on `evals/`. Post-v1: an optional learned `Scorer` trained on eval and feedback data.
 

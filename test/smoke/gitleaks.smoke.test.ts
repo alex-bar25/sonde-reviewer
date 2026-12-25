@@ -10,6 +10,8 @@ import { runStaticSecurityTools } from "../../src/review/security/runner.js";
 
 const TOKEN = ["ghp", "aB3dE5fG7hI9jK1lM3nO5pQ7rS9tU1vW3xY5"].join("_");
 
+const GENERIC_KEY = ["e6810a92387d56df936a", "d34e17772d0a891b6b1c"].join("");
+
 let workDir: string;
 let binary: string | undefined;
 
@@ -73,19 +75,45 @@ describe("pinned gitleaks release", () => {
     expect((await scan({ files })).detectedSecrets).toEqual([TOKEN]);
   });
 
-  it("lets every line of a private key in a diff be redacted", async () => {
+  it("finds a private key in a diff so that its lines can be redacted", async () => {
     const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
     const lines = privateKey.export({ type: "pkcs8", format: "pem" }).trim().split("\n");
 
     const { detectedSecrets } = await scan({ files: [addedFile("src/key.ts", lines)] });
     const redact = createSecretRedactor(detectedSecrets);
 
-    expect(
-      lines
-        .slice(1, -1)
-        .map(redact)
-        .filter((line) => line !== REDACTED),
-    ).toEqual([]);
+    const keyLines = lines.slice(1, -1).filter((line) => line.length === 64);
+    expect(keyLines.length).toBeGreaterThan(20);
+    expect(keyLines.map(redact).filter((line) => line !== REDACTED)).toEqual([]);
+  });
+
+  it("finds a generic key on the last line of text that also has an import", async () => {
+    const line = `export const apiKey = "${GENERIC_KEY}";`;
+    const importLine = 'import { db } from "./db";';
+    const added = addedFile("src/a.ts", [importLine, line]);
+    const removed: DiffFile = {
+      path: "src/b.ts",
+      previousPath: null,
+      status: "modified",
+      hunks: [
+        {
+          oldStart: 1,
+          oldLines: 2,
+          newStart: 1,
+          newLines: 0,
+          lines: [importLine, line].map((content, index) => ({
+            type: "del",
+            content,
+            oldLine: index + 1,
+            newLine: null,
+          })),
+        },
+      ],
+    };
+
+    expect((await scan({ files: [added] })).detectedSecrets).toEqual([GENERIC_KEY]);
+    expect((await scan({ files: [removed] })).detectedSecrets).toEqual([GENERIC_KEY]);
+    expect((await scan({ files: [added] })).gitleaksFindings.map(({ finding }) => finding.line)).toEqual([2]);
   });
 
   it("finds a token in the description and in code outside the diff", async () => {

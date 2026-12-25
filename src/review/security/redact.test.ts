@@ -9,12 +9,14 @@ describe("createSecretRedactor", () => {
     );
   });
 
-  it("redacts every line of a multi-line secret, because diffs are redacted line by line", () => {
-    const redact = createSecretRedactor(["-----BEGIN KEY-----\n  fakeKeyBody1\r\nfakeKeyBody2\n}\n-----END KEY-----"]);
+  it("redacts each line of key material on its own, but never code that a fake key is wrapped around", () => {
+    const redact = createSecretRedactor([
+      "-----BEGIN KEY-----\n  fakeKeyBody1fakeKeyBody1\r\nfakeKeyBody2/+fakeKey==\nrunShell(input);\n-----END KEY-----",
+    ]);
 
-    expect(redact("+  fakeKeyBody1")).toBe("+  [REDACTED]");
-    expect(redact("fakeKeyBody2")).toBe("[REDACTED]");
-    expect(redact("function a() {}")).toBe("function a() {}");
+    expect(redact("+  fakeKeyBody1fakeKeyBody1")).toBe("+  [REDACTED]");
+    expect(redact("fakeKeyBody2/+fakeKey==")).toBe("[REDACTED]");
+    expect(redact("  runShell(input);")).toBe("  runShell(input);");
   });
 
   it("ignores empty strings and leaves clean text untouched", () => {

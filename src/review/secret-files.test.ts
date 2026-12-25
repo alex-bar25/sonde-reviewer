@@ -28,6 +28,7 @@ describe("isSecretFile", () => {
     ".github/workflows/secrets.yml",
     ".docker/entrypoint.sh",
     "src/secretary.json",
+    ".kube/deploy.ts",
   ])("still allows %s", (filePath) => {
     expect(isSecretFile(filePath)).toBe(false);
   });

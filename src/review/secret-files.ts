@@ -5,8 +5,10 @@ const DEFAULT_SECRET_PATTERNS = [
   "**/.env.*",
   "**/*.{pem,key,p12,pfx,jks,keystore,tfvars,tfstate}",
   "**/{.npmrc,.pypirc,.netrc,.htpasswd,.pgpass,.git-credentials,kubeconfig}",
-  "**/id_{rsa,dsa,ecdsa,ed25519}",
-  "**/{.ssh,.aws,.kube}/**",
+  "**/id_{rsa,dsa,ecdsa,ed25519}*",
+  "**/.ssh/{config,*_key}",
+  "**/.aws/{config,credentials}",
+  "**/.kube/config",
   "**/.docker/config.json",
   "**/{,*[-_.]}{secret,secrets,credential,credentials}{,[-_.]*}.{json,yml,yaml,toml,ini,xml,properties,conf,txt}",
 ];

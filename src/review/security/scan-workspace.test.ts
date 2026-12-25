@@ -46,7 +46,7 @@ describe("createScanWorkspace", () => {
   it("writes changed files under their own path with their real line numbers", async () => {
     const { contentDir } = await stage({ files: [diffFile("src/a.ts", [added(3, "three"), added(5, "five")])] });
 
-    expect((await readAll(contentDir)).get(path.join("src", "a.ts"))).toBe("\n\nthree\n\nfive");
+    expect((await readAll(contentDir)).get(path.join("src", "a.ts"))).toBe("\n\nthree\n\nfive\n");
   });
 
   it("includes every other text that reaches a prompt", async () => {
@@ -95,8 +95,8 @@ describe("createScanWorkspace", () => {
     });
 
     const staged = await readAll(contentDir);
-    expect([...staged.values()]).toContain("unwritable content");
-    expect(staged.get(path.join("src", "b.ts"))).toBe("other");
+    expect([...staged.values()]).toContain("unwritable content\n");
+    expect(staged.get(path.join("src", "b.ts"))).toBe("other\n");
   });
 
   it.each([
@@ -113,7 +113,7 @@ describe("createScanWorkspace", () => {
       { config: "[[allowlists]]\ndescription = 'not src/a.ts'\npaths = ['docs/']\n" },
     );
 
-    expect((await readAll(contentDir)).get(path.join("src", "a.ts"))).toBe("content");
+    expect((await readAll(contentDir)).get(path.join("src", "a.ts"))).toBe("content\n");
     expect(originalPaths.size).toBe(0);
   });
 
