@@ -19,11 +19,16 @@ const MAX_SOURCE_BYTES = 256 * 1024;
 const PRIVATE_KEY_HEADER = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
 const TEST_FILE_PATTERNS = [
   "**/*.{test,spec}.*",
-  "**/{test,tests,__tests__,spec}/**",
-  "**/test_*.py",
+  "**/{test,tests,__tests__}/**",
+  "spec/**",
+  "**/spec/**/*.rb",
+  "**/*.*{Test,Tests}/**",
+  "**/{test_*,conftest}.py",
+  "**/tests.{py,rs}",
   "**/*_test.{py,go,rb}",
   "**/*_spec.rb",
   "**/*{Test,Tests}.{java,php,cs}",
+  "**/*IT.java",
 ];
 
 export const isTestFile = picomatch(TEST_FILE_PATTERNS, { dot: true });

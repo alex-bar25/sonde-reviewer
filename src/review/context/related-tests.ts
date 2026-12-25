@@ -14,14 +14,17 @@ import type { ChangedSymbol } from "./changed-symbols.js";
 import { isTestFile, type SourceFile } from "./source-files.js";
 
 const RELATED_TEST_BUDGET: CallSiteBudget = { maxPerSymbol: 2, maxTotalTokens: 1500 };
-const TEST_NAME_AFFIXES = /^test_|_(test|spec)$|Tests?$/g;
+const TEST_NAME_AFFIXES = /^test_|_(test|spec)$|(Tests?|IT)$/g;
 
 function coversFile(testFile: SourceFile, changedPath: string): boolean {
   const importsChangedFile = [...testFile.imports.values()].some((imported) => imported.path === changedPath);
-  const changedName = path.posix.parse(changedPath).name;
-  const testName = path.posix.parse(testFile.path).name;
+  const { dir: changedDir, name: changedName } = path.posix.parse(changedPath);
+  const { dir: testDir, name: testName } = path.posix.parse(testFile.path);
+  const testsItsFolder =
+    testName === "tests" && [changedDir, path.posix.join(changedDir, changedName)].includes(testDir);
   return (
     importsChangedFile ||
+    testsItsFolder ||
     testName.startsWith(`${changedName}.`) ||
     testName.replace(TEST_NAME_AFFIXES, "") === changedName
   );
