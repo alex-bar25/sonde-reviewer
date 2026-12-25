@@ -30,6 +30,19 @@ interface CallSiteSelection extends CallSiteSearch {
 
 const CONTEXT_RADIUS = 3;
 
+const MAX_BLOCK_LINES = 40;
+
+function lineCount({ startLine, endLine }: LineRange): number {
+  return endLine - startLine + 1;
+}
+
+export function blockAround({ reference }: CallSite, blocks: readonly LineRange[]): LineRange | undefined {
+  const [innermost] = blocks
+    .filter((block) => block.startLine <= reference.line && reference.line <= block.endLine)
+    .toSorted((left, right) => lineCount(left) - lineCount(right));
+  return innermost !== undefined && lineCount(innermost) <= MAX_BLOCK_LINES ? innermost : undefined;
+}
+
 export function linesAround({ file, reference }: CallSite): LineRange {
   return {
     startLine: Math.max(1, reference.line - CONTEXT_RADIUS),

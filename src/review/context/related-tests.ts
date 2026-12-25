@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { CodeSnippet } from "../../core/types.js";
 import {
+  blockAround,
   describeCalledSymbol,
   linesAround,
   selectCallSiteSnippets,
@@ -11,10 +12,8 @@ import {
 } from "./call-sites.js";
 import type { ChangedSymbol } from "./changed-symbols.js";
 import { isTestFile, type SourceFile } from "./source-files.js";
-import type { LineRange } from "./symbols.js";
 
 const RELATED_TEST_BUDGET: CallSiteBudget = { maxPerSymbol: 2, maxTotalTokens: 1500 };
-const MAX_TEST_CASE_LINES = 40;
 const TEST_NAME_AFFIXES = /^test_|_(test|spec)$|Tests?$/g;
 
 function coversFile(testFile: SourceFile, changedPath: string): boolean {
@@ -28,20 +27,8 @@ function coversFile(testFile: SourceFile, changedPath: string): boolean {
   );
 }
 
-function lineCount(range: LineRange): number {
-  return range.endLine - range.startLine + 1;
-}
-
-function shownRange(site: CallSite): LineRange {
-  const { line } = site.reference;
-  const [testCase] = site.file.symbols.testCases
-    .filter((range) => range.startLine <= line && line <= range.endLine)
-    .toSorted((left, right) => lineCount(left) - lineCount(right));
-  return testCase !== undefined && lineCount(testCase) <= MAX_TEST_CASE_LINES ? testCase : linesAround(site);
-}
-
 function relatedTestSnippet(site: CallSite, symbol: ChangedSymbol): CodeSnippet {
-  const range = shownRange(site);
+  const range = blockAround(site, site.file.symbols.testCases) ?? linesAround(site);
   return {
     path: site.file.path,
     startLine: range.startLine,

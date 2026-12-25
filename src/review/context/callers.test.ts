@@ -38,6 +38,27 @@ describe("selectCallerSnippets", () => {
     ]);
   });
 
+  it("shows the whole function around the call, unless it is longer than 40 lines", () => {
+    const definitions = [
+      { name: "Worker", startLine: 1, endLine: 100 },
+      { name: "short", startLine: 10, endLine: 30 },
+      { name: "long", startLine: 40, endLine: 80 },
+      { name: "oneLine", startLine: 90, endLine: 90 },
+    ];
+    const references = [29, 60, 90].map((line) => ({ name: "scheduleRetry", line, kind: "call" }) as const);
+    const snippets = selectCallerSnippets({
+      changedSymbols,
+      candidates: [sourceFile("src/jobs.ts", 100, references, { definitions })],
+      visibleLines: new Map(),
+    });
+
+    expect(snippets.map(({ startLine, content }) => [startLine, content.split("\n").at(-1)])).toEqual([
+      [10, "line 32"],
+      [57, "line 63"],
+      [87, "line 93"],
+    ]);
+  });
+
   it("clips the window at the start and end of the file", () => {
     const snippets = selectCallerSnippets({
       changedSymbols,
