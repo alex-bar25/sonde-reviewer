@@ -9,7 +9,7 @@ V1 includes items 1 through 22, built in order so each step produces working, te
 5. [x] Specialized agents and path routing
 6. [x] Security: Semgrep and gitleaks integration
 7. [x] Repo convention extraction: lint/format configs, `AGENTS.md`/`CLAUDE.md`, and past maintainer review comments (the recent merged code sample moved to step 8, where it can reuse the context graph)
-8. [x] Codebase context graph: symbols, imports, callers/callees, related tests, co-change history, and recent merged code samples, for ten languages
+8. [x] Codebase context graph: symbols, imports, callers/callees, related tests, co-change history, and recent merged code samples, for TypeScript, JavaScript, and seven more languages
 9. [x] Rendering: review summary, severity badges, snapshot tests, and no repeated comments on later pushes
 10. [x] Suggestion blocks and paste-ready prompts
 11. [ ] YAML config and `sonde init`

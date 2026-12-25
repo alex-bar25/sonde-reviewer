@@ -75,7 +75,7 @@ describe("pinned gitleaks release", () => {
 
   it("lets every line of a private key in a diff be redacted", async () => {
     const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-    const lines = privateKey.export({ type: "pkcs8", format: "pem" }).toString().trim().split("\n");
+    const lines = privateKey.export({ type: "pkcs8", format: "pem" }).trim().split("\n");
 
     const { detectedSecrets } = await scan({ files: [addedFile("src/key.ts", lines)] });
     const redact = createSecretRedactor(detectedSecrets);
