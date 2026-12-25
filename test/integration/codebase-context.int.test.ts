@@ -184,6 +184,16 @@ describe("collectCodebaseContext", () => {
     expect(outcome.snippets).toEqual([]);
   });
 
+  it("never shows a secret file that the PR renames to a source file", async () => {
+    await writeRepoFile("src/retry.ts", RETRY_SOURCE);
+    await writeRepoFile("src/jobs.ts", JOBS_SOURCE);
+    const renamed: DiffFile = { path: "src/jobs.ts", previousPath: "prod.env", status: "renamed", hunks: [] };
+
+    const context = await collectCodebaseContext({ cwd: repoDir, files: [RETRY_DIFF, renamed] });
+
+    expect(context.snippets).toEqual([]);
+  });
+
   it("never shows a file that holds a private key", async () => {
     const header = ["-----BEGIN", "PGP PRIVATE KEY", "BLOCK-----"].join(" ");
     await writeRepoFile("src/retry.ts", RETRY_SOURCE);

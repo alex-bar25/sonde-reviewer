@@ -131,8 +131,11 @@ export async function collectCodebaseContext(input: CodebaseContextInput): Promi
   }
 
   const changedSources = changedFiles.filter((file) => isContextCandidate(file.path));
+  const secretPaths = new Set(files.filter(comesFromSecretFile).map((file) => file.path));
   const repoPaths = new Set(
-    listing.stdout.split("\0").filter((filePath) => filePath.length > 0 && !isSecretFile(filePath)),
+    listing.stdout
+      .split("\0")
+      .filter((filePath) => filePath.length > 0 && !isSecretFile(filePath) && !secretPaths.has(filePath)),
   );
   const sourcePaths = new Set(
     [...repoPaths].filter((filePath) => changedSources.some((file) => shareLanguage(file.path, filePath))),

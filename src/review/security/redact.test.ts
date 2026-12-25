@@ -21,9 +21,13 @@ describe("createSecretRedactor", () => {
 
   it("redacts key material that is quoted and joined in code", () => {
     const keyLine = "fakeKeyBody".repeat(5);
-    const redact = createSecretRedactor([`-----BEGIN KEY-----\\n" +\n  "${keyLine}\\n" +\n  "-----END KEY-----`]);
+    const lastLine = "shortLastKeyLine==";
+    const redact = createSecretRedactor([
+      `-----BEGIN KEY-----\\n" +\n  "${keyLine}\\n" +\n  "${lastLine}\\n" +\n  "-----END KEY-----`,
+    ]);
 
     expect(redact(`+  "${keyLine}\\n" +`)).toBe('+  "[REDACTED]\\n" +');
+    expect(redact(`+  "${lastLine}\\n" +`)).toBe('+  "[REDACTED]\\n" +');
   });
 
   it("ignores empty strings and leaves clean text untouched", () => {
