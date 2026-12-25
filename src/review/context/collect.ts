@@ -1,16 +1,16 @@
-import { execa } from "execa";
 import { collectDiffRightLines } from "../../core/diff.js";
 import type { CodeSnippet, DiffFile } from "../../core/types.js";
+import { runGit } from "../git.js";
 import { comesFromSecretFile, isSecretFile } from "../secret-files.js";
 import { findCalledNames, selectCalleeSnippets, type CalledName } from "./callees.js";
 import { selectCallerSnippets } from "./callers.js";
 import { findChangedDefinitions, type ChangedSymbol } from "./changed-symbols.js";
 import { findCoChangedFiles, selectCoChangeSnippets } from "./co-changes.js";
-import { blameFile, readRecentCommits, type Commit } from "./history.js";
+import { blameFile, readMergedFile, readRecentCommits, type Commit } from "./history.js";
 import { shareLanguage } from "./languages.js";
 import { findMergedSamples, selectMergedSampleSnippets } from "./merged-samples.js";
 import { selectRelatedTestSnippets } from "./related-tests.js";
-import { isContextCandidate, loadSourceFiles, parseSourceFile, readContextFile } from "./source-files.js";
+import { canBeShown, isContextCandidate, loadSourceFiles, parseSourceFile, readContextFile } from "./source-files.js";
 import { loadSymbolExtractor, type SymbolExtractor } from "./symbols.js";
 
 interface CodebaseContextInput {
@@ -85,7 +85,11 @@ async function collectSymbolSnippets(view: RepoView, changedSources: readonly Di
   ];
 }
 
-async function collectCoChangeSnippets(view: RepoView, history: RepoHistory): Promise<CodeSnippet[]> {
+async function collectCoChangeSnippets(
+  view: RepoView,
+  history: RepoHistory,
+  shown: readonly CodeSnippet[],
+): Promise<CodeSnippet[]> {
   const { cwd, signal, repoPaths } = view;
   const blamed = await Promise.all(
     findCoChangedFiles({ ...history, repoPaths }).map(async (file) => {
@@ -93,7 +97,7 @@ async function collectCoChangeSnippets(view: RepoView, history: RepoHistory): Pr
       return { file, lines: isReadable ? await blameFile({ cwd, ref: history.ref, signal }, file.path) : [] };
     }),
   );
-  return selectCoChangeSnippets(blamed);
+  return selectCoChangeSnippets(blamed, shown);
 }
 
 async function collectMergedSampleSnippets(
@@ -104,8 +108,9 @@ async function collectMergedSampleSnippets(
   const options = { repoPaths: view.sourcePaths, extract: view.extract };
   const loaded = await Promise.all(
     findMergedSamples({ ...history, repoPaths: view.sourcePaths }).map(async (sample) => {
-      const source = await readContextFile(view.cwd, sample.path);
-      const file = source !== undefined ? parseSourceFile(sample.path, source, options) : undefined;
+      const source = await readMergedFile({ cwd: view.cwd, ref: history.ref, signal: view.signal }, sample.path);
+      const file =
+        source !== undefined && canBeShown(source) ? parseSourceFile(sample.path, source, options) : undefined;
       return file !== undefined ? [{ sample, file }] : [];
     }),
   );
@@ -121,13 +126,9 @@ export async function collectCodebaseContext(input: CodebaseContextInput): Promi
     return { snippets: [], notes: [] };
   }
 
-  const listing = await execa("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], {
-    cwd,
-    reject: false,
-    ...(signal !== undefined ? { cancelSignal: signal } : {}),
-  });
-  if (listing.exitCode !== 0) {
-    return { snippets: [], notes: [`git ls-files failed: ${listing.stderr.trim()}`] };
+  const listing = await runGit(input, ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]);
+  if (!listing.ok) {
+    return { snippets: [], notes: [`git ls-files failed: ${listing.problem}`] };
   }
 
   const changedSources = changedFiles.filter((file) => isContextCandidate(file.path));
@@ -140,7 +141,8 @@ export async function collectCodebaseContext(input: CodebaseContextInput): Promi
   const sourcePaths = new Set(
     [...repoPaths].filter((filePath) => changedSources.some((file) => shareLanguage(file.path, filePath))),
   );
-  const extract = await loadSymbolExtractor(sourcePaths);
+  const notes: string[] = [];
+  const extract = await loadSymbolExtractor(sourcePaths, (problem) => notes.push(problem));
   const view: RepoView = { cwd, files, signal, repoPaths, sourcePaths, extract };
 
   const ref = input.baseRef ?? "HEAD";
@@ -150,10 +152,9 @@ export async function collectCodebaseContext(input: CodebaseContextInput): Promi
   ]);
   const changedPaths = new Set(files.flatMap((file) => [file.path, file.previousPath ?? file.path]));
   const history: RepoHistory = { ref, commits, changedPaths };
-  const shown = [...symbolSnippets, ...(await collectCoChangeSnippets(view, history))];
+  const shown = [...symbolSnippets, ...(await collectCoChangeSnippets(view, history, symbolSnippets))];
   const samples = await collectMergedSampleSnippets(view, history, shown);
 
-  const notes: string[] = [];
   if (sourcePaths.size > MAX_REPO_FILES) {
     notes.push(`Scanned the first ${String(MAX_REPO_FILES)} of ${String(sourcePaths.size)} source files for context.`);
   }

@@ -1,26 +1,30 @@
-import { execa } from "execa";
-import { errorMessage } from "../core/errors.js";
+import { runGit } from "../review/git.js";
 
-const FETCH_DEPTH = 200;
-const FETCH_TIMEOUT_MS = 60_000;
+interface BaseHistoryRequest {
+  readonly cwd: string;
+  readonly baseSha: string;
+  readonly depths?: readonly number[];
+  readonly signal?: AbortSignal | undefined;
+}
 
-export async function fetchBaseHistory(cwd: string, baseSha: string): Promise<string | undefined> {
-  const git = execa({ cwd, timeout: FETCH_TIMEOUT_MS });
-  try {
-    const { stdout: isShallow } = await git("git", ["rev-parse", "--is-shallow-repository"]);
-    if (isShallow === "true") {
-      await git("git", [
-        "fetch",
-        "--quiet",
-        "--no-tags",
-        `--depth=${String(FETCH_DEPTH)}`,
-        "--end-of-options",
-        "origin",
-        baseSha,
-      ]);
-    }
+const FETCH_DEPTHS = [20, 200];
+
+export async function fetchBaseHistory(request: BaseHistoryRequest): Promise<string | undefined> {
+  const { baseSha, depths = FETCH_DEPTHS } = request;
+  const shallow = await runGit(request, ["rev-parse", "--is-shallow-repository"]);
+  if (shallow.stdout.trim() === "false") {
     return undefined;
-  } catch (error) {
-    return `Could not fetch Git history: ${errorMessage(error)}`;
   }
+  for (const depth of depths) {
+    const known = await runGit(request, ["rev-list", "--count", "--end-of-options", baseSha]);
+    if (known.ok && Number(known.stdout) >= depth) {
+      continue;
+    }
+    const limits = ["--quiet", "--no-tags", "--no-recurse-submodules", `--depth=${String(depth)}`];
+    const fetched = await runGit(request, ["fetch", ...limits, "--end-of-options", "origin", baseSha]);
+    if (!fetched.ok) {
+      return `Could not fetch Git history: ${fetched.problem}`;
+    }
+  }
+  return undefined;
 }

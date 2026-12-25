@@ -14,6 +14,7 @@ export interface SourceFile {
   readonly imports: ReadonlyMap<string, ResolvedImport>;
 }
 
+const MISSING_FILE_CODES: ReadonlySet<unknown> = new Set(["ENOENT", "ENOTDIR", "ELOOP"]);
 const MAX_SOURCE_BYTES = 256 * 1024;
 const PRIVATE_KEY_HEADER = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
 const TEST_FILE_PATTERNS = [
@@ -31,11 +32,15 @@ export function isContextCandidate(filePath: string): boolean {
   return grammarFor(filePath) !== undefined && !isSecretFile(filePath);
 }
 
+export function canBeShown(source: string): boolean {
+  return source.length <= MAX_SOURCE_BYTES && !PRIVATE_KEY_HEADER.test(source);
+}
+
 async function openWithoutFollowingLinks(absolutePath: string): Promise<FileHandle | undefined> {
   try {
     return await open(absolutePath, constants.O_RDONLY | constants.O_NOFOLLOW);
   } catch (error) {
-    if (error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ELOOP")) {
+    if (error instanceof Error && "code" in error && MISSING_FILE_CODES.has(error.code)) {
       return undefined;
     }
     throw error;
@@ -53,7 +58,7 @@ export async function readContextFile(cwd: string, filePath: string): Promise<st
       return undefined;
     }
     const source = await handle.readFile("utf8");
-    return PRIVATE_KEY_HEADER.test(source) ? undefined : source;
+    return canBeShown(source) ? source : undefined;
   } finally {
     await handle.close();
   }

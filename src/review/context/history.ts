@@ -1,4 +1,4 @@
-import { execa } from "execa";
+import { runGit } from "../git.js";
 
 export interface Commit {
   readonly sha: string;
@@ -18,17 +18,6 @@ interface GitQuery {
 
 const MAX_COMMITS = 500;
 const COMMIT_START = "\x01";
-
-async function runGit(query: GitQuery, args: readonly string[]): Promise<string | undefined> {
-  const result = await execa("git", [...args], {
-    cwd: query.cwd,
-    reject: false,
-    stripFinalNewline: false,
-    ...(query.signal !== undefined ? { cancelSignal: query.signal } : {}),
-  });
-  query.signal?.throwIfAborted();
-  return result.exitCode === 0 ? result.stdout : undefined;
-}
 
 function parseCommit(record: string): Commit & { readonly hasParent: boolean } {
   const [header = "", ...paths] = record.split("\0");
@@ -56,8 +45,8 @@ export async function readRecentCommits(query: GitQuery): Promise<Commit[]> {
     ]),
     runGit(query, ["rev-parse", "--is-shallow-repository"]),
   ]);
-  const isShallow = shallow?.trim() === "true";
-  return (log ?? "")
+  const isShallow = shallow.stdout.trim() === "true";
+  return log.stdout
     .split(COMMIT_START)
     .slice(1)
     .map(parseCommit)
@@ -65,11 +54,16 @@ export async function readRecentCommits(query: GitQuery): Promise<Commit[]> {
     .map(({ sha, paths }) => ({ sha, paths }));
 }
 
+export async function readMergedFile(query: GitQuery, filePath: string): Promise<string | undefined> {
+  const file = await runGit(query, ["show", "--no-textconv", "--end-of-options", `${query.ref}:./${filePath}`]);
+  return file.ok ? file.stdout : undefined;
+}
+
 export async function blameFile(query: GitQuery, filePath: string): Promise<BlamedLine[]> {
-  const output = await runGit(query, ["blame", "--line-porcelain", query.ref, "--", filePath]);
+  const output = await runGit(query, ["blame", "--no-textconv", "--line-porcelain", query.ref, "--", filePath]);
   const lines: BlamedLine[] = [];
   let sha = "";
-  for (const line of (output ?? "").split("\n")) {
+  for (const line of output.stdout.split("\n")) {
     if (line.startsWith("\t")) {
       lines.push({ sha, text: line.slice(1) });
       continue;

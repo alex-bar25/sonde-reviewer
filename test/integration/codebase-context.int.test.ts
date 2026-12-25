@@ -267,6 +267,21 @@ describe("collectCodebaseContext", () => {
     ]);
   });
 
+  it("takes merged samples from the base commit, never from the PR's version of a file", async () => {
+    const merged = ["export function listOrders(user: User) {", "  requireAdmin(user);", "  return orders;", "}"];
+    await writeRepoFile("src/api/orders.ts", merged.join("\n"));
+    await commitAll("Add orders");
+    await writeRepoFile("src/api/orders.ts", merged.join("\n").replace("  requireAdmin(user);", "  skipAllChecks();"));
+    await writeRepoFile("src/api/users.ts", "export const users = [];\n");
+
+    const outcome = await collectCodebaseContext({
+      cwd: repoDir,
+      files: [{ ...RETRY_DIFF, path: "src/api/users.ts", status: "added" }],
+    });
+
+    expect(outcome.snippets.map((snippet) => snippet.content)).toEqual([merged.join("\n")]);
+  });
+
   it("reads history only up to the base commit, so commits in the PR cannot steer it", async () => {
     await writeRepoFile("src/status.ts", "export const LAST = 0;\n");
     await commitAll("Base");

@@ -17,6 +17,7 @@ interface MergedSampleSearch {
   readonly repoPaths: ReadonlySet<string>;
 }
 
+const MAX_CANDIDATES = 8;
 const MAX_SAMPLES = 2;
 const MIN_SAMPLE_LINES = 4;
 const MAX_SAMPLE_LINES = 40;
@@ -39,7 +40,7 @@ export function findMergedSamples(search: MergedSampleSearch): MergedSample[] {
       }
     }
   }
-  return [...samples.values()].slice(0, MAX_SAMPLES);
+  return [...samples.values()].slice(0, MAX_CANDIDATES);
 }
 
 export function selectMergedSampleSnippets(
@@ -69,5 +70,5 @@ export function selectMergedSampleSnippets(
       reason: `Recently merged code next to ${sample.changedPath}, as an example of how this repository does things.`,
     });
   }
-  return selected;
+  return selected.slice(0, MAX_SAMPLES);
 }

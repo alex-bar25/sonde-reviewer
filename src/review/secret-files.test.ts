@@ -11,6 +11,7 @@ describe("isSecretFile", () => {
     "infra/terraform.tfstate.backup",
     "infra/prod.tfvars.json",
     "certs/Server.PEM",
+    "keys/AuthKey_ABC.p8",
     "infra/prod.tfvars",
     ".npmrc",
     "deploy/.kube/config",

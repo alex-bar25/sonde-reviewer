@@ -3,10 +3,10 @@ import { stripVTControlCharacters } from "node:util";
 import { execa } from "execa";
 import { errorMessage } from "../../core/errors.js";
 import type { Finding } from "../../core/types.js";
+import { pickChildEnv } from "../child-env.js";
 
 const TOOL_TIMEOUT_MS = 60_000;
 const MAX_BUFFER_BYTES = 10 * 1024 * 1024;
-const SAFE_ENV_KEYS = ["PATH", "HOME", "USER", "TMPDIR", "TEMP", "TMP", "LANG", "LC_ALL", "SYSTEMROOT"] as const;
 
 type StaticToolName = "semgrep" | "gitleaks";
 type StaticToolStatus = "ok" | "unavailable" | "error";
@@ -57,23 +57,12 @@ export function isSafeRepoRelativePath(filePath: string): boolean {
   return !normalized.split("/").includes("..");
 }
 
-function buildMinimalEnv(): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const key of SAFE_ENV_KEYS) {
-    const value = process.env[key];
-    if (value !== undefined) {
-      env[key] = value;
-    }
-  }
-  return env;
-}
-
 export const execToolCommand: ToolCommandExecutor = async (binary, args, options) => {
   options.signal?.throwIfAborted();
 
   const result = await execa(binary, [...args], {
     cwd: options.cwd,
-    env: buildMinimalEnv(),
+    env: pickChildEnv(),
     extendEnv: false,
     timeout: options.timeoutMs,
     maxBuffer: MAX_BUFFER_BYTES,

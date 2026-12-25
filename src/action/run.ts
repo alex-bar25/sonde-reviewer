@@ -40,7 +40,7 @@ async function buildReviewInput(
   signal: AbortSignal | undefined,
 ): Promise<ReviewInput> {
   const cwd = process.cwd();
-  const historyNote = await fetchBaseHistory(cwd, context.baseSha);
+  const historyNote = await fetchBaseHistory({ cwd, baseSha: context.baseSha, signal });
   const [conventionFiles, pastComments, codebase] = await Promise.all([
     githubClient.fetchBaseFiles(context, CONVENTION_FILE_PATHS, signal),
     githubClient.fetchPastReviewComments(context, signal),

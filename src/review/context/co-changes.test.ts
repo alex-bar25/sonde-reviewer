@@ -70,7 +70,7 @@ describe("selectCoChangeSnippets", () => {
       text: `line ${String(index + 1)}`,
     }));
 
-    expect(selectCoChangeSnippets([{ file, lines }])).toEqual([
+    expect(selectCoChangeSnippets([{ file, lines }], [])).toEqual([
       {
         path: "src/labels.json",
         startLine: 7,
@@ -84,7 +84,15 @@ describe("selectCoChangeSnippets", () => {
   it("caps long ranges and skips files with no surviving shared lines", () => {
     const long = Array.from({ length: 90 }, () => ({ sha: "new", text: "x" }));
 
-    expect(selectCoChangeSnippets([{ file, lines: long }])[0]?.content.split("\n")).toHaveLength(30);
-    expect(selectCoChangeSnippets([{ file, lines: [{ sha: "other", text: "x" }] }])).toEqual([]);
+    expect(selectCoChangeSnippets([{ file, lines: long }], [])[0]?.content.split("\n")).toHaveLength(30);
+    expect(selectCoChangeSnippets([{ file, lines: [{ sha: "other", text: "x" }] }], [])).toEqual([]);
+  });
+
+  it("skips lines that another snippet already shows", () => {
+    const lines = Array.from({ length: 20 }, (_, index) => ({ sha: index === 9 ? "new" : "other", text: "x" }));
+    const shownAt = (startLine: number) => ({ path: file.path, startLine, content: "x\nx", reason: "Calls x." });
+
+    expect(selectCoChangeSnippets([{ file, lines }], [shownAt(6)])).toEqual([]);
+    expect(selectCoChangeSnippets([{ file, lines }], [shownAt(5), shownAt(14)])).toHaveLength(1);
   });
 });

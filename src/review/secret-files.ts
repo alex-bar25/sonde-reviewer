@@ -4,7 +4,7 @@ import type { DiffFile } from "../core/types.js";
 const DEFAULT_SECRET_PATTERNS = [
   "**/{.env,.envrc,*.env}",
   "**/{.env,*.env}.*",
-  "**/*.{pem,key,p12,pfx,jks,keystore}",
+  "**/*.{pem,key,p8,p12,pfx,jks,keystore}",
   "**/*.{tfvars,tfstate}{,.*}",
   "**/{.npmrc,.pypirc,.netrc,.htpasswd,.pgpass,.git-credentials,kubeconfig}",
   "**/id_{rsa,dsa,ecdsa,ed25519}*",

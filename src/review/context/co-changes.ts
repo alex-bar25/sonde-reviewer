@@ -97,14 +97,20 @@ function rangeOfSharedLines(lines: readonly BlamedLine[], sharedCommits: readonl
   return { startLine, endLine: Math.min(lastAllowed, lastShared + CONTEXT_RADIUS) };
 }
 
+function overlaps(snippet: CodeSnippet, filePath: string, range: LineRange): boolean {
+  const lastLine = snippet.startLine + snippet.content.split("\n").length - 1;
+  return snippet.path === filePath && snippet.startLine <= range.endLine && range.startLine <= lastLine;
+}
+
 export function selectCoChangeSnippets(
   files: readonly { readonly file: CoChangedFile; readonly lines: readonly BlamedLine[] }[],
+  shown: readonly CodeSnippet[],
 ): CodeSnippet[] {
   const selected: CodeSnippet[] = [];
   let remainingTokens = MAX_TOTAL_TOKENS;
   for (const { file, lines } of files) {
     const range = rangeOfSharedLines(lines, file.sharedCommits);
-    if (range === undefined) {
+    if (range === undefined || shown.some((snippet) => overlaps(snippet, file.path, range))) {
       continue;
     }
     const content = lines

@@ -22,7 +22,7 @@ function functionOf(name: string, lineCount: number): string {
 }
 
 describe("findMergedSamples", () => {
-  it("picks the most recently merged neighbors in the same language", () => {
+  it("finds merged neighbors in the same language, most recent first", () => {
     const commits = [
       { sha: "c3", paths: ["src/api/new.ts", "src/api/orders.ts", "src/api/orders.test.ts", "src/api/notes.py"] },
       { sha: "c2", paths: ["src/web/page.ts", "src/api/users.ts"] },
@@ -33,6 +33,7 @@ describe("findMergedSamples", () => {
     expect(findMergedSamples({ commits, changedPaths: new Set(["src/api/new.ts"]), repoPaths })).toEqual([
       { path: "src/api/orders.ts", changedPath: "src/api/new.ts" },
       { path: "src/api/users.ts", changedPath: "src/api/new.ts" },
+      { path: "src/api/legacy.ts", changedPath: "src/api/new.ts" },
     ]);
   });
 });
@@ -58,5 +59,18 @@ describe("selectMergedSampleSnippets", () => {
     const shown = [{ path: sample.path, startLine: 1, content: "x", reason: "Calls x." }];
 
     expect(selectMergedSampleSnippets([{ sample, file }], shown)).toEqual([]);
+  });
+
+  it("shows at most two files, and lets a file without a usable definition cost no slot", () => {
+    const sources = [functionOf("tiny", 2), ...["a", "b", "c"].map((name) => functionOf(name, 10))];
+    const samples = sources.map((source, index) => {
+      const filePath = `src/api/${String(index)}.ts`;
+      return { sample: { ...sample, path: filePath }, file: parse(filePath, source) };
+    });
+
+    expect(selectMergedSampleSnippets(samples, []).map((snippet) => snippet.path)).toEqual([
+      "src/api/1.ts",
+      "src/api/2.ts",
+    ]);
   });
 });

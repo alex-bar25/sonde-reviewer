@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { Language, Parser, Query, type Node } from "web-tree-sitter";
+import { Language, Parser, Query, type Node, type QueryOptions, type Tree } from "web-tree-sitter";
 import GRAMMAR_FILES from "./grammar-files.json" with { type: "json" };
 import { grammarFor, LANGUAGE_PATTERNS, type GrammarName } from "./languages.js";
 
@@ -48,6 +48,8 @@ interface Grammar {
   readonly testCases: Query;
 }
 
+const MAX_MS_PER_FILE = 1000;
+const MAX_SLOW_FILES = 5;
 const RUNTIME_WASM = "web-tree-sitter/web-tree-sitter.wasm";
 
 const requireFromHere = createRequire(import.meta.url);
@@ -73,8 +75,8 @@ function lineRangeOf(node: Node): LineRange {
   return { startLine: node.startPosition.row + 1, endLine: node.endPosition.row + 1 };
 }
 
-function collectDefinitions(query: Query, root: Node): SymbolDefinition[] {
-  return query.matches(root).flatMap((match) => {
+function collectDefinitions(query: Query, root: Node, limits: QueryOptions): SymbolDefinition[] {
+  return query.matches(root, limits).flatMap((match) => {
     const definition = match.captures.find((capture) => capture.name === "definition")?.node;
     const name = match.captures.find((capture) => capture.name === "name")?.node;
     if (definition === undefined || name === undefined) {
@@ -88,9 +90,9 @@ function isReferenceKind(name: string): name is ReferenceKind {
   return REFERENCE_KINDS.some((kind) => kind === name);
 }
 
-function collectReferences(query: Query, root: Node): SymbolReference[] {
+function collectReferences(query: Query, root: Node, limits: QueryOptions): SymbolReference[] {
   return query
-    .captures(root)
+    .captures(root, limits)
     .flatMap((capture) =>
       isReferenceKind(capture.name)
         ? [{ name: capture.node.text, line: capture.node.startPosition.row + 1, kind: capture.name }]
@@ -98,8 +100,8 @@ function collectReferences(query: Query, root: Node): SymbolReference[] {
     );
 }
 
-function collectImports(query: Query | undefined, root: Node): ImportBinding[] {
-  return (query?.matches(root) ?? []).flatMap((match) => {
+function collectImports(query: Query | undefined, root: Node, limits: QueryOptions): ImportBinding[] {
+  return (query?.matches(root, limits) ?? []).flatMap((match) => {
     const textOf = (name: string) => match.captures.find((capture) => capture.name === name)?.node.text;
     const specifier = textOf("specifier");
     const imported = textOf("imported");
@@ -112,14 +114,47 @@ function collectImports(query: Query | undefined, root: Node): ImportBinding[] {
   });
 }
 
-function collectTestCases(query: Query, root: Node): LineRange[] {
+function collectTestCases(query: Query, root: Node, limits: QueryOptions): LineRange[] {
   return query
-    .captures(root)
+    .captures(root, limits)
     .filter((capture) => capture.name === "testCase")
     .map((capture) => lineRangeOf(capture.node));
 }
 
-let runtimeReady: Promise<void> | undefined;
+interface ParserSession {
+  readonly parser: Parser;
+  treeKeptAlive: Tree | null;
+}
+
+function readSymbols(session: ParserSession, grammar: Grammar, source: string): FileSymbols | undefined {
+  const deadline = performance.now() + MAX_MS_PER_FILE;
+  const isOverdue = () => performance.now() > deadline;
+  const limits = { progressCallback: isOverdue };
+  session.parser.setLanguage(grammar.language);
+  session.parser.reset();
+  const tree = session.parser.parse(source, null, limits);
+  if (tree === null) {
+    return undefined;
+  }
+  session.treeKeptAlive = tree;
+  const symbols = {
+    definitions: collectDefinitions(grammar.definitions, tree.rootNode, limits),
+    references: collectReferences(grammar.references, tree.rootNode, limits),
+    imports: collectImports(grammar.imports, tree.rootNode, limits),
+    testCases: collectTestCases(grammar.testCases, tree.rootNode, limits),
+  };
+  tree.delete();
+  session.treeKeptAlive = null;
+  return isOverdue() ? undefined : symbols;
+}
+
+async function startSession(): Promise<ParserSession> {
+  await Parser.init({ locateFile: () => resolveWasmPath(RUNTIME_WASM) });
+  return { parser: new Parser(), treeKeptAlive: null };
+}
+
+let sharedSession: Promise<ParserSession> | undefined;
+let hasRuntimeCrashed = false;
 const loadedGrammars = new Map<GrammarName, Promise<Grammar>>();
 
 async function requireGrammar(name: GrammarName): Promise<[GrammarName, Grammar]> {
@@ -128,33 +163,36 @@ async function requireGrammar(name: GrammarName): Promise<[GrammarName, Grammar]
   return [name, await grammar];
 }
 
-export async function loadSymbolExtractor(filePaths: Iterable<string>): Promise<SymbolExtractor> {
-  runtimeReady ??= Parser.init({ locateFile: () => resolveWasmPath(RUNTIME_WASM) });
-  await runtimeReady;
+export async function loadSymbolExtractor(
+  filePaths: Iterable<string>,
+  onProblem?: (problem: string) => void,
+): Promise<SymbolExtractor> {
+  if (hasRuntimeCrashed) {
+    onProblem?.("The code parser crashed earlier, so codebase context is incomplete.");
+    return () => undefined;
+  }
+  sharedSession ??= startSession();
+  const session = await sharedSession;
   const names = new Set([...filePaths].flatMap((filePath) => grammarFor(filePath) ?? []));
   const grammars = new Map(await Promise.all([...names].map(requireGrammar)));
-  const parser = new Parser();
+  let slowFiles = 0;
 
   return (filePath, source) => {
     const grammarName = grammarFor(filePath);
     const grammar = grammarName !== undefined ? grammars.get(grammarName) : undefined;
-    if (grammar === undefined) {
-      return undefined;
-    }
-    parser.setLanguage(grammar.language);
-    const tree = parser.parse(source);
-    if (tree === null) {
+    if (grammar === undefined || hasRuntimeCrashed || slowFiles === MAX_SLOW_FILES) {
       return undefined;
     }
     try {
-      return {
-        definitions: collectDefinitions(grammar.definitions, tree.rootNode),
-        references: collectReferences(grammar.references, tree.rootNode),
-        imports: collectImports(grammar.imports, tree.rootNode),
-        testCases: collectTestCases(grammar.testCases, tree.rootNode),
-      };
-    } finally {
-      tree.delete();
+      const symbols = readSymbols(session, grammar, source);
+      if (symbols === undefined && ++slowFiles === MAX_SLOW_FILES) {
+        onProblem?.("Several files took too long to parse, so codebase context is incomplete.");
+      }
+      return symbols;
+    } catch {
+      hasRuntimeCrashed = true;
+      onProblem?.(`The code parser crashed on ${filePath}, so codebase context is incomplete.`);
+      return undefined;
     }
   };
 }
