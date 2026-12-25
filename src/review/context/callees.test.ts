@@ -125,6 +125,22 @@ describe("selectCalleeSnippets", () => {
     expect(snippets.map((snippet) => snippet.path)).toEqual(["src/a.ts", "src/b.ts"]);
   });
 
+  it("shows a class once instead of repeating the constructors that share its name", () => {
+    const snippets = selectCalleeSnippets({
+      calledNames: [{ name: "Queue", path: "src/Checkout.java", definedIn: undefined }],
+      candidates: [
+        sourceFile("src/Queue.java", 10, [
+          { name: "Queue", startLine: 1, endLine: 10 },
+          { name: "Queue", startLine: 2, endLine: 4 },
+          { name: "Queue", startLine: 5, endLine: 7 },
+        ]),
+      ],
+      visibleLines: new Map(),
+    });
+
+    expect(snippets.map((snippet) => [snippet.startLine, snippet.content.split("\n").length])).toEqual([[1, 10]]);
+  });
+
   it("skips names that are defined more than twice or not at all", () => {
     const snippets = selectCalleeSnippets({
       calledNames: [...CALLED, { name: "setTimeout", path: "src/checkout.ts", definedIn: undefined }],

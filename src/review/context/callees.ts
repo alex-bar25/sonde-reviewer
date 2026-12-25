@@ -52,10 +52,21 @@ export function findCalledNames(
   });
 }
 
+function isInsideNamesake(inner: SymbolDefinition, definitions: readonly SymbolDefinition[]): boolean {
+  return definitions.some(
+    (outer) => outer.name === inner.name && outer.startLine < inner.startLine && inner.endLine <= outer.endLine,
+  );
+}
+
 function indexDefinitions(candidates: readonly SourceFile[]): Map<string, LocatedDefinition[]> {
   const located = candidates
     .toSorted((left, right) => left.path.localeCompare(right.path))
-    .flatMap((file) => file.symbols.definitions.map((definition) => ({ file, definition })));
+    .flatMap((file) => {
+      const { definitions } = file.symbols;
+      return definitions
+        .filter((definition) => !isInsideNamesake(definition, definitions))
+        .map((definition) => ({ file, definition }));
+    });
   return Map.groupBy(located, ({ definition }) => definition.name);
 }
 
