@@ -49,7 +49,7 @@ Two thin entry points invoke the same core pipeline:
 Shared behavior:
 
 - Skip draft PRs by default (configurable).
-- Review incrementally on new pushes and update or resolve prior comments instead of duplicating them.
+- Review incrementally on new pushes and skip problems that an earlier Sonde comment already covers (see Rendering).
 - Cancel in-flight reviews on new commits (`concurrency: { cancel-in-progress: true }` in Actions; per-`(repo, pr)` `AbortController` in the App).
 - Idempotent across duplicate webhook deliveries.
 
@@ -57,12 +57,24 @@ Shared behavior:
 
 Implemented behind a `Scorer` interface (`src/review/score`):
 
-- Single adversarial judge pass in a fresh context (no access to the reviewer agent's reasoning) that attempts to refute each candidate finding and outputs a 0-100 score and short reason. Do not add a separate LLM verifier pass before the judge; reserve second-stage verification for sandbox execution (verified fixes and proof-by-test).
+- Single adversarial judge pass in a fresh context (no access to the reviewer agent's reasoning) that attempts to refute each candidate finding and outputs a 0-100 score and short reason. The judge also marks candidates that describe the same defect, and only one comment is kept per defect. Do not add a separate LLM verifier pass before the judge; reserve second-stage verification for sandbox execution (verified fixes and proof-by-test).
 - Deterministic signal adjustments: static tool corroboration, multi-agent agreement, changed-line anchoring, and repo feedback weights.
 - Static tools (Semgrep, gitleaks) run via `execa`. The Action installs a pinned, checksum-verified gitleaks on Linux and macOS with `@actions/tool-cache`; otherwise both tools come from `PATH`. Missing binaries degrade gracefully with a note and are checked by `sonde doctor`.
-- gitleaks scans a temporary copy of exactly the text that can reach a prompt: diff lines (added, context, and removed), title, description, conventions, past comments, and codebase context. Rules come from `.gitleaks.toml` and `.gitleaksignore` on the base commit, or the gitleaks defaults. A config that loads another file through `[extend] path` is rejected, and the scan is reported as failed. Inline `gitleaks:allow` comments are ignored, so a PR cannot hide a secret from the scan.
+- gitleaks scans a temporary copy of exactly the text that can reach a prompt: diff lines (added, context, and removed), title, description, conventions, past comments, and codebase context. Rules come from `.gitleaks.toml` and `.gitleaksignore` on the base commit, or the gitleaks defaults. A config that loads another file through `[extend] path` is rejected, and the scan is reported as failed. Inline `gitleaks:allow` comments are ignored, so a PR cannot hide a secret from the scan. gitleaks skips some file names (lockfiles, `go.mod`, `node_modules`) and text that starts like a binary file, so every text is scanned a second time under a neutral name with blank lines in front. A secret found only in that copy is redacted but gets no inline comment.
+- The scan must succeed before any text goes to a model. If gitleaks is missing, fails, or times out, the pipeline makes no LLM call, the review body says that the review stopped, and the Action run fails.
+- The lines of a multi-line private key are also redacted one by one, because diffs are redacted per line.
 - Findings below threshold are dropped and total inline comments are capped.
 - Thresholds are tuned on `evals/`. Post-v1: an optional learned `Scorer` trained on eval and feedback data.
+
+## Rendering
+
+`src/review/render` turns results into GitHub markdown. It is pure: the entry points fetch and post.
+
+- **Inline comment:** category and severity badges, a bold title, the explanation, a diff of the fix, a collapsed committable suggestion, and a collapsed prompt for coding agents. A finding can cover a line range.
+- **Review body:** the number of comments, a caution when the review stopped, is incomplete, or has findings over the comment limit, a collapsed prompt for all comments, and collapsed review info (commit, tools, tokens, files, and which files were kept from the model). Error details stay in the Action log.
+- **Suggested fixes:** an agent proposes the exact replacement lines and the judge confirms them. A suggestion is dropped when its lines are not one run of new-side lines in one hunk, when it changes nothing, or when it contains redacted text.
+- **Untrusted text:** model text can repeat PR content, so HTML tags and `@mentions` in it are broken with a zero-width space, code goes into fences longer than any backtick run inside, and sections that do not fit GitHub's size limit are left out.
+- **Repeats:** each inline comment ends in a hidden marker with its category and severity. On the next run, Sonde reads its own threads (GraphQL `viewerDidAuthor`, so nobody else can plant a marker) and skips a finding when a thread that is not outdated covers the same file and category within 3 lines and the finding is not much more severe. Resolved threads count. Leaked secrets only match on the exact line. When nothing is new, Sonde posts nothing after its first review.
 
 ## Repo Style Matching
 
@@ -86,14 +98,20 @@ Convention files are read from the PR's base commit through the GitHub API, neve
 - Built once, updated incrementally per commit, and cached (`@actions/cache` for Action installs).
 - Files excluded by `.gitignore` (listed with `git ls-files --exclude-standard`), config globs (`picomatch`), or secret patterns (e.g., `.env`) never enter the graph or prompts.
 - Only regular files are read. Symlinks are skipped so PR content cannot pull files from outside the checkout into prompts.
-- Snippets reach prompts only after a successful gitleaks scan. If gitleaks is missing, fails, or times out, detected secrets cannot be redacted, so the pipeline leaves all codebase context out and reports it.
+- Snippets are scanned by gitleaks together with the diff. Files that hold a private key are never read into the graph.
+- A PR can contain files made to break the parser. Each file gets 1 second, five slow files end parsing, and a parser crash turns context off for the rest of the process, because the WASM runtime cannot recover. The review goes on with a note.
+- Git runs through `src/review/git.ts`: no API keys in its environment, no repository hooks, file monitors, or text converters, and a 60 second timeout.
 - Snippets go into their own `<codebase_context>` prompt block, marked untrusted because they come from the PR checkout.
 - Grammars come from `@vscode/tree-sitter-wasm` (prebuilt, no install scripts). The build copies them and the `web-tree-sitter` runtime into `dist/wasm`.
-- Built so far, for TypeScript, TSX, and JavaScript:
-  - Imports: relative `import` statements are resolved against the listed repo files, including renamed imports and `.js` specifiers for TypeScript files. They tell same-named functions apart. Packages, path aliases, re-exports, and `require` are not followed; those names fall back to matching by name.
-  - Callers: call sites of changed functions, methods, and classes outside test files (up to 3 per symbol, 3000 tokens). Rendering a React component counts as calling it. Calls confirmed by an import come first, and calls to a different function with the same name are skipped.
+- Built so far, for TypeScript, TSX, JavaScript, Python, Go, Java, Ruby, Rust, PHP, and C#. Only the grammars for languages in the diff are loaded, and a file is only matched against files in the same language:
+  - Imports (TypeScript, TSX, and JavaScript only; other languages match by name): relative `import` statements are resolved against the listed repo files, including renamed imports and `.js` specifiers for TypeScript files. They tell same-named functions apart. Packages, path aliases, re-exports, and `require` are not followed; those names fall back to matching by name.
+  - A changed constructor counts as a change to its class, so callers are found by the class name. Ruby calls without parentheses or arguments are not matched, because the parser cannot tell them from local variables.
+  - Callers: call sites of changed functions, methods, and classes outside test files (up to 3 per symbol, 3000 tokens). The whole calling function is shown when it is at most 40 lines, otherwise the lines around the call. Rendering a React component counts as calling it. Calls confirmed by an import come first, and calls to a different function with the same name are skipped.
   - Callees: definitions of functions and classes that added lines call directly or with `new` (up to 5, 40 lines each, 1500 tokens). The imported or local definition wins. Member calls are skipped, and an unresolved name with more than 2 definitions is treated as ambiguous and skipped.
-  - Related tests: test cases that call a changed symbol, from test files that import the changed file or are named after it (up to 2 per symbol, 1500 tokens). The whole `it` or `test` block is shown, or only the lines around the call when the block is longer than 40 lines. An outdated test is not a finding when the PR states the change is intended.
+  - Related tests: test cases that call a changed symbol, from test files that import the changed file, are named after it, or hold the tests of its folder (`tests.py`, `tests.rs`) (up to 2 per symbol, 1500 tokens). The whole `it` or `test` block is shown, or only the lines around the call when the block is longer than 40 lines. An outdated test is not a finding when the PR states the change is intended.
+  - Co-changes: files that changed together with a changed file in at least 3 of the last 500 commits and in at least half of that file's commits (up to 3 files, 1200 tokens). The lines from the newest shared commit are shown. Only source files and known data formats qualify, and lines that another snippet shows are left out.
+  - Merged samples: up to 2 recently merged functions from the same folder and language, never tests (800 tokens), so agents can see which steps similar code takes. They are read from the base commit, never from the PR's version.
+  - History stops at the base commit, so commits in the PR cannot steer it. The default Action checkout has no history, so the Action fetches the base branch 20 commits deep, and 200 deep if that gives fewer than 200 commits. Merge-heavy repositories have thousands of commits within a small depth.
   - Eval fixtures can include a `repo/` snapshot so context retrieval is measured.
 - Related repos can be listed in config for cross-repo context.
 - Unsupported languages and parse errors degrade to plain text without failing the review.
@@ -142,8 +160,8 @@ PR code is untrusted. Verified fixes and proof-by-test run inside a container vi
 No default provider or model is hardcoded. `sonde init` prompts for provider and model; model names live only in config.
 
 1. **`LlmProvider` (`src/llm`, exported via `sonde/plugin`).** Thin interface wrapping text/structured generation and `capabilities()` (JSON mode, context window, prompt caching). Keeps AI SDK major upgrades isolated to `src/llm`.
-2. **Built-in adapter.** Backed by Vercel AI SDK (`ai` + `@ai-sdk/*`) for built-in retries (`maxRetries`), `AbortSignal`, and Zod structured output with `experimental_repairText`.
-3. **OpenAI-compatible endpoints.** Uses `@ai-sdk/openai-compatible` for Ollama, vLLM, LM Studio, LiteLLM, OpenRouter, and gateways. The output schema is sent as `json_schema` without value limits such as `minimum`, which strict endpoints reject; answers are still validated against the full schema. Endpoints without `json_schema` support fail with the endpoint's error.
+2. **Built-in adapter.** Backed by Vercel AI SDK (`ai` + `@ai-sdk/*`) for built-in retries (`maxRetries`), `AbortSignal`, and Zod structured output.
+3. **OpenAI-compatible endpoints.** Uses `@ai-sdk/openai-compatible` for Ollama, vLLM, LM Studio, LiteLLM, OpenRouter, and gateways. The output schema is sent as `json_schema` without value limits such as `minimum`, which strict endpoints reject; answers are still validated against the full schema. An answer wrapped in a code fence is unwrapped with the SDK's `extractJsonMiddleware`. Endpoints without `json_schema` support fail with the endpoint's error.
 4. **Plugins (declared explicitly in `.sonde.yml`):**
    - **npm plugins:** `sonde-provider-*` loaded via dynamic `import()` and validated with `zod`.
    - **External executables:** JSON-RPC 2.0 over stdio using `vscode-jsonrpc` + `execa` (`extendEnv: false`, passing only the declared API key env var, with timeouts, output caps, and protocol version checks).

@@ -1,11 +1,11 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadSymbolExtractor, type SymbolExtractor } from "./symbols.js";
 
 let extract: SymbolExtractor;
 
 beforeAll(async () => {
-  extract = await loadSymbolExtractor();
+  extract = await loadSymbolExtractor(["a.ts", "a.tsx", "a.js"]);
 });
 
 const TYPESCRIPT_SOURCE = [
@@ -138,8 +138,8 @@ describe("loadSymbolExtractor", () => {
     expect(extract("main.py", "def run():\n    pass")).toBeUndefined();
   });
 
-  it("keeps names and line numbers exact after arbitrary Unicode text", () => {
-    fc.assert(
+  it("keeps names and line numbers exact after arbitrary Unicode text", async () => {
+    await fc.assert(
       fc.property(fc.array(fc.string({ unit: "grapheme" }), { maxLength: 5 }), (comments) => {
         const commentLines = comments.map((text) => `// ${text.replace(/[\n\r\u{2028}\u{2029}]/gu, " ")}`);
         const source = [...commentLines, "function target() {", "  return helper();", "}"].join("\n");

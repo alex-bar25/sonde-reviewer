@@ -1,0 +1,46 @@
+diff --git a/src/activity/feed.ts b/src/activity/feed.ts
+index 9619f7f..a7d6d0a 100644
+--- a/src/activity/feed.ts
++++ b/src/activity/feed.ts
+@@ -8,12 +8,20 @@ export interface Activity {
+   readonly created_at: string;
+ }
+ 
+-export function listActivity(db: Database, accountId: string, page: number): Promise<Activity[]> {
+-  return db.query<Activity>(
++export interface ActivityPage {
++  readonly items: readonly Activity[];
++  readonly nextCursor: string | null;
++}
++
++export async function listActivity(db: Database, accountId: string, cursor: string | null): Promise<ActivityPage> {
++  const rows = await db.query<Activity>(
+     `SELECT id, kind, created_at FROM activity
+-     WHERE account_id = $1
++     WHERE account_id = $1 AND ($2::timestamptz IS NULL OR created_at < $2)
+      ORDER BY created_at DESC, id DESC
+-     LIMIT $2 OFFSET $3`,
+-    [accountId, PAGE_SIZE, (page - 1) * PAGE_SIZE],
++     LIMIT $3`,
++    [accountId, cursor, PAGE_SIZE + 1],
+   );
++  const items = rows.slice(0, PAGE_SIZE);
++  const last = items.at(-1);
++  return { items, nextCursor: rows.length > PAGE_SIZE && last !== undefined ? last.created_at : null };
+ }
+diff --git a/src/activity/route.ts b/src/activity/route.ts
+index 36524cb..57eb6fe 100644
+--- a/src/activity/route.ts
++++ b/src/activity/route.ts
+@@ -3,6 +3,9 @@ import type { Session } from "../session";
+ import { listActivity } from "./feed";
+ 
+ export async function getActivity(db: Database, session: Session, url: URL): Promise<Response> {
+-  const page = Math.max(1, Number.parseInt(url.searchParams.get("page") ?? "", 10) || 1);
+-  return Response.json(await listActivity(db, session.accountId, page));
++  const cursor = url.searchParams.get("cursor");
++  if (cursor !== null && Number.isNaN(Date.parse(cursor))) {
++    return Response.json({ error: "Invalid cursor" }, { status: 400 });
++  }
++  return Response.json(await listActivity(db, session.accountId, cursor));
+ }

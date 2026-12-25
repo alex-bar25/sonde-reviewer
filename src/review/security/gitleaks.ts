@@ -42,9 +42,12 @@ export function parseGitleaksOutput(rawJson: string, cwd?: string): ParsedGitlea
       finding: {
         file: normalizeToolPath(entry.File, cwd),
         line: entry.StartLine,
+        endLine: null,
         severity: "critical",
+        category: "secret",
         title: `Potential secret detected (${entry.RuleID})`,
         body: `${entry.Description.replace(/\.$/, "")}. Remove this secret from the diff and rotate the exposed credential.`,
+        suggestion: null,
       },
     };
   });

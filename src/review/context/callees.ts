@@ -1,6 +1,7 @@
 import { collectDiffRightLines } from "../../core/diff.js";
 import type { CodeSnippet, DiffFile } from "../../core/types.js";
 import { encodeText } from "../tokens.js";
+import { sliceLines } from "./call-sites.js";
 import type { SourceFile } from "./source-files.js";
 import type { ResolvedImport } from "./imports.js";
 import type { FileSymbols, SymbolDefinition } from "./symbols.js";
@@ -51,10 +52,21 @@ export function findCalledNames(
   });
 }
 
+function isInsideNamesake(inner: SymbolDefinition, definitions: readonly SymbolDefinition[]): boolean {
+  return definitions.some(
+    (outer) => outer.name === inner.name && outer.startLine < inner.startLine && inner.endLine <= outer.endLine,
+  );
+}
+
 function indexDefinitions(candidates: readonly SourceFile[]): Map<string, LocatedDefinition[]> {
   const located = candidates
     .toSorted((left, right) => left.path.localeCompare(right.path))
-    .flatMap((file) => file.symbols.definitions.map((definition) => ({ file, definition })));
+    .flatMap((file) => {
+      const { definitions } = file.symbols;
+      return definitions
+        .filter((definition) => !isInsideNamesake(definition, definitions))
+        .map((definition) => ({ file, definition }));
+    });
   return Map.groupBy(located, ({ definition }) => definition.name);
 }
 
@@ -75,10 +87,7 @@ function definitionSnippet(located: LocatedDefinition, called: CalledName, maxLi
   const { file, definition } = located;
   const definitionLines = definition.endLine - definition.startLine + 1;
   const shownLines = Math.min(definitionLines, maxLines);
-  const content = file.source
-    .split("\n")
-    .slice(definition.startLine - 1, definition.startLine - 1 + shownLines)
-    .join("\n");
+  const content = sliceLines(file, { startLine: definition.startLine, endLine: definition.startLine + shownLines - 1 });
   const suffix = shownLines < definitionLines ? ` (first ${String(shownLines)} lines)` : "";
   return {
     path: file.path,
@@ -100,14 +109,17 @@ export function selectCalleeSnippets(input: CalleeSearchInput): CodeSnippet[] {
       continue;
     }
     for (const located of definitions) {
+      if (selected.length >= budget.maxCallees) {
+        return selected;
+      }
       const visible = input.visibleLines.get(located.file.path)?.has(located.definition.startLine) ?? false;
       if (visible || isSelected(selected, located)) {
         continue;
       }
       const snippet = definitionSnippet(located, called, budget.maxLinesPerDefinition);
       const tokens = encodeText(snippet.content).length;
-      if (selected.length >= budget.maxCallees || tokens > remainingTokens) {
-        return selected;
+      if (tokens > remainingTokens) {
+        continue;
       }
       selected.push(snippet);
       remainingTokens -= tokens;

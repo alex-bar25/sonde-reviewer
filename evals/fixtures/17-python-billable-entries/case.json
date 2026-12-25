@@ -1,0 +1,25 @@
+{
+  "id": "17-python-billable-entries",
+  "title": "Yield billable entries lazily",
+  "description": "Exports for large clients load every entry into memory twice. billable_entries now yields entries one at a time.",
+  "expectedFindings": [
+    {
+      "file": "billing/entries.py",
+      "line": 8,
+      "lineTolerance": 4,
+      "keywords": [
+        "exhaust",
+        "twice",
+        "consumed",
+        "second pass",
+        "second iteration",
+        "second loop",
+        "single-use",
+        "one-shot",
+        "build_invoice",
+        "iterated again",
+        "iterates over"
+      ]
+    }
+  ]
+}

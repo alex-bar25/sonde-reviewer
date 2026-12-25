@@ -2,7 +2,7 @@ import { Octokit, RequestError } from "octokit";
 import { z } from "zod";
 import { errorMessage, GitHubError } from "../core/errors.js";
 import type { DiffFile, PastReviewComment, RepoConvention } from "../core/types.js";
-import type { AnchoredComment } from "./anchor.js";
+import type { CommentAnchor } from "./anchor.js";
 import { parsePullRequestDiff } from "./diff.js";
 
 const pullRequestMetadataSchema = z.object({
@@ -35,6 +35,69 @@ const reviewCommentsSchema = z.array(
     pull_request_url: z.string().regex(/\/pulls\/\d+$/),
   }),
 );
+
+const OWN_REVIEWS_QUERY = `
+  query ownReviews($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
+    repository(owner: $owner, name: $repo) {
+      pullRequest(number: $number) {
+        reviews(first: 100) { nodes { viewerDidAuthor body } }
+        reviewThreads(first: 100, after: $cursor) {
+          nodes {
+            path
+            startLine
+            line
+            isOutdated
+            comments(first: 1) { nodes { viewerDidAuthor body } }
+          }
+          pageInfo { hasNextPage endCursor }
+        }
+      }
+    }
+  }
+`;
+
+const ownCommentSchema = z.object({ viewerDidAuthor: z.boolean(), body: z.string() });
+
+const ownReviewsResponseSchema = z.object({
+  repository: z.object({
+    pullRequest: z.object({
+      reviews: z.object({ nodes: z.array(ownCommentSchema) }),
+      reviewThreads: z.object({
+        nodes: z.array(
+          z.object({
+            path: z.string(),
+            startLine: z.number().int().nullable(),
+            line: z.number().int().nullable(),
+            isOutdated: z.boolean(),
+            comments: z.object({ nodes: z.array(ownCommentSchema) }),
+          }),
+        ),
+      }),
+    }),
+  }),
+});
+
+interface OwnReviewThread {
+  readonly path: string;
+  readonly startLine: number | null;
+  readonly line: number | null;
+  readonly isOutdated: boolean;
+  readonly body: string;
+}
+
+interface OwnReviews {
+  readonly reviewBodies: readonly string[];
+  readonly threads: readonly OwnReviewThread[];
+}
+
+interface InlineComment extends CommentAnchor {
+  readonly body: string;
+}
+
+interface ReviewPost {
+  readonly body: string;
+  readonly comments: readonly InlineComment[];
+}
 
 function pullNumberFromUrl(url: string): number {
   return Number(url.slice(url.lastIndexOf("/") + 1));
@@ -191,23 +254,33 @@ export function createGitHubClient(token: string) {
       });
     },
 
-    async postInlineComments(
-      context: PullRequestContext,
-      comments: readonly AnchoredComment[],
-      signal?: AbortSignal,
-    ): Promise<void> {
-      if (comments.length === 0) {
-        return;
-      }
+    fetchOwnReviews(context: PullRequestContext, signal?: AbortSignal): Promise<OwnReviews> {
+      const variables = { owner: context.owner, repo: context.repo, number: context.number };
 
-      await callGitHub(`Failed to post review comments on PR #${String(context.number)}`, signal, (options) =>
+      return callGitHub("Failed to fetch earlier Sonde reviews", signal, async (options) => {
+        const response = await octokit.graphql.paginate<object>(OWN_REVIEWS_QUERY, { ...variables, ...options });
+        const { reviews, reviewThreads } = ownReviewsResponseSchema.parse(response).repository.pullRequest;
+
+        return {
+          reviewBodies: reviews.nodes.filter((review) => review.viewerDidAuthor).map((review) => review.body),
+          threads: reviewThreads.nodes.flatMap(({ comments, ...thread }) => {
+            const [first] = comments.nodes;
+            return first?.viewerDidAuthor === true ? [{ ...thread, body: first.body }] : [];
+          }),
+        };
+      });
+    },
+
+    async postReview(context: PullRequestContext, review: ReviewPost, signal?: AbortSignal): Promise<void> {
+      await callGitHub(`Failed to post the review on PR #${String(context.number)}`, signal, (options) =>
         octokit.rest.pulls.createReview({
           owner: context.owner,
           repo: context.repo,
           pull_number: context.number,
           commit_id: context.headSha,
           event: "COMMENT",
-          comments: [...comments],
+          body: review.body,
+          comments: [...review.comments],
           ...options,
         }),
       );

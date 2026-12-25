@@ -45,9 +45,12 @@ export function parseSemgrepOutput(rawJson: string, cwd?: string): StaticFinding
     finding: {
       file: normalizeToolPath(item.path, cwd),
       line: item.start.line,
+      endLine: null,
+      category: "security",
       severity: mapSemgrepSeverity(item.extra.severity),
       title: `Semgrep: ${item.check_id}`,
       body: item.extra.message.trim(),
+      suggestion: null,
     },
   }));
 }
@@ -66,7 +69,16 @@ export async function runSemgrep(options: SemgrepRunOptions): Promise<StaticTool
   return executeStaticTool({
     tool: "semgrep",
     binary: options.binary ?? "semgrep",
-    args: ["--json", "--quiet", "--metrics=off", "--config", SEMGREP_RULESET, "--", ...options.files],
+    args: [
+      "--json",
+      "--quiet",
+      "--metrics=off",
+      "--disable-nosem",
+      "--config",
+      SEMGREP_RULESET,
+      "--",
+      ...options.files,
+    ],
     options,
     isAcceptableResult: (result) => result.exitCode === 0,
     parse: (stdout) => parseSemgrepOutput(stdout, options.cwd),

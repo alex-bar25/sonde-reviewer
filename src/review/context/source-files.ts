@@ -4,7 +4,8 @@ import path from "node:path";
 import picomatch from "picomatch";
 import { isSecretFile } from "../secret-files.js";
 import { resolveImports, type ResolvedImport } from "./imports.js";
-import { isSupportedSourceFile, type FileSymbols, type SymbolExtractor } from "./symbols.js";
+import { grammarFor } from "./languages.js";
+import { type FileSymbols, type SymbolExtractor } from "./symbols.js";
 
 export interface SourceFile {
   readonly path: string;
@@ -13,27 +14,45 @@ export interface SourceFile {
   readonly imports: ReadonlyMap<string, ResolvedImport>;
 }
 
+const MISSING_FILE_CODES: ReadonlySet<unknown> = new Set(["ENOENT", "ENOTDIR", "ELOOP"]);
 const MAX_SOURCE_BYTES = 256 * 1024;
-const TEST_FILE_PATTERNS = ["**/*.{test,spec}.*", "**/{test,tests,__tests__}/**"];
+const PRIVATE_KEY_HEADER = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
+const TEST_FILE_PATTERNS = [
+  "**/*.{test,spec}.*",
+  "**/{test,tests,__tests__}/**",
+  "spec/**",
+  "**/spec/**/*.rb",
+  "**/*.*{Test,Tests}/**",
+  "**/{test_*,conftest}.py",
+  "**/tests.{py,rs}",
+  "**/*_test.{py,go,rb}",
+  "**/*_spec.rb",
+  "**/*{Test,Tests}.{java,php,cs}",
+  "**/*IT.java",
+];
 
 export const isTestFile = picomatch(TEST_FILE_PATTERNS, { dot: true });
 
 export function isContextCandidate(filePath: string): boolean {
-  return isSupportedSourceFile(filePath) && !isSecretFile(filePath);
+  return grammarFor(filePath) !== undefined && !isSecretFile(filePath);
+}
+
+export function canBeShown(source: string): boolean {
+  return source.length <= MAX_SOURCE_BYTES && !PRIVATE_KEY_HEADER.test(source);
 }
 
 async function openWithoutFollowingLinks(absolutePath: string): Promise<FileHandle | undefined> {
   try {
     return await open(absolutePath, constants.O_RDONLY | constants.O_NOFOLLOW);
   } catch (error) {
-    if (error instanceof Error && "code" in error && (error.code === "ENOENT" || error.code === "ELOOP")) {
+    if (error instanceof Error && "code" in error && MISSING_FILE_CODES.has(error.code)) {
       return undefined;
     }
     throw error;
   }
 }
 
-export async function readRegularFile(cwd: string, filePath: string): Promise<string | undefined> {
+export async function readContextFile(cwd: string, filePath: string): Promise<string | undefined> {
   const handle = await openWithoutFollowingLinks(path.join(cwd, filePath));
   if (handle === undefined) {
     return undefined;
@@ -43,7 +62,8 @@ export async function readRegularFile(cwd: string, filePath: string): Promise<st
     if (!info.isFile() || info.size > MAX_SOURCE_BYTES) {
       return undefined;
     }
-    return await handle.readFile("utf8");
+    const source = await handle.readFile("utf8");
+    return canBeShown(source) ? source : undefined;
   } finally {
     await handle.close();
   }
@@ -74,7 +94,7 @@ export async function loadSourceFiles(input: LoadSourceFilesInput): Promise<Sour
   const sourceFiles: SourceFile[] = [];
   for (const filePath of input.paths) {
     input.signal?.throwIfAborted();
-    const source = await readRegularFile(input.cwd, filePath);
+    const source = await readContextFile(input.cwd, filePath);
     if (source === undefined || !names.some((name) => source.includes(name))) {
       continue;
     }

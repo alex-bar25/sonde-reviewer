@@ -2,7 +2,9 @@ import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { Language, Parser, Query, type Node } from "web-tree-sitter";
+import { Language, Parser, Query, type Node, type QueryOptions, type Tree } from "web-tree-sitter";
+import GRAMMAR_FILES from "./grammar-files.json" with { type: "json" };
+import { grammarFor, LANGUAGE_PATTERNS, type GrammarName } from "./languages.js";
 
 export interface LineRange {
   readonly startLine: number;
@@ -38,74 +40,17 @@ export interface FileSymbols {
 
 export type SymbolExtractor = (filePath: string, source: string) => FileSymbols | undefined;
 
-type GrammarName = "typescript" | "tsx" | "javascript";
-
 interface Grammar {
   readonly language: Language;
   readonly definitions: Query;
   readonly references: Query;
-  readonly imports: Query;
+  readonly imports: Query | undefined;
   readonly testCases: Query;
 }
 
-const GRAMMAR_BY_EXTENSION: ReadonlyMap<string, GrammarName> = new Map([
-  [".ts", "typescript"],
-  [".mts", "typescript"],
-  [".cts", "typescript"],
-  [".tsx", "tsx"],
-  [".js", "javascript"],
-  [".mjs", "javascript"],
-  [".cjs", "javascript"],
-  [".jsx", "javascript"],
-]);
-
+const MAX_MS_PER_FILE = 1000;
+const MAX_SLOW_FILES = 5;
 const RUNTIME_WASM = "web-tree-sitter/web-tree-sitter.wasm";
-
-const GRAMMAR_WASM: Readonly<Record<GrammarName, string>> = {
-  typescript: "@vscode/tree-sitter-wasm/wasm/tree-sitter-typescript.wasm",
-  tsx: "@vscode/tree-sitter-wasm/wasm/tree-sitter-tsx.wasm",
-  javascript: "@vscode/tree-sitter-wasm/wasm/tree-sitter-javascript.wasm",
-};
-
-const JAVASCRIPT_DEFINITION_PATTERNS = `
-(function_declaration name: (identifier) @name) @definition
-(generator_function_declaration name: (identifier) @name) @definition
-(class_declaration name: (_) @name) @definition
-(method_definition name: (property_identifier) @name) @definition
-(variable_declarator name: (identifier) @name value: [(arrow_function) (function_expression)]) @definition
-`;
-
-const TYPESCRIPT_DEFINITION_PATTERNS = `${JAVASCRIPT_DEFINITION_PATTERNS}
-(abstract_class_declaration name: (_) @name) @definition
-`;
-
-const REFERENCE_PATTERNS = `
-(call_expression function: (identifier) @call)
-(call_expression function: (member_expression property: (property_identifier) @member))
-(new_expression constructor: (identifier) @new)
-`;
-
-const JSX_REFERENCE_PATTERNS = `${REFERENCE_PATTERNS}
-((jsx_opening_element name: (identifier) @call) (#match? @call "^[A-Z]"))
-((jsx_self_closing_element name: (identifier) @call) (#match? @call "^[A-Z]"))
-`;
-
-const TEST_CASE_PATTERNS = `
-((call_expression function: [
-  (identifier) @runner
-  (member_expression object: (identifier) @runner)
-  (call_expression function: (member_expression object: (identifier) @runner))
-]) @testCase (#match? @runner "^(it|test)$"))
-`;
-
-const IMPORT_PATTERNS = `
-(import_statement
-  (import_clause (identifier) @local)
-  source: (string (string_fragment) @specifier))
-(import_statement
-  (import_clause (named_imports (import_specifier name: (_) @imported alias: (identifier)? @local)))
-  source: (string (string_fragment) @specifier))
-`;
 
 const requireFromHere = createRequire(import.meta.url);
 
@@ -114,19 +59,15 @@ function resolveWasmPath(specifier: string): string {
   return existsSync(bundledPath) ? bundledPath : requireFromHere.resolve(specifier);
 }
 
-export function isSupportedSourceFile(filePath: string): boolean {
-  return GRAMMAR_BY_EXTENSION.has(path.extname(filePath));
-}
-
 async function loadGrammar(name: GrammarName): Promise<Grammar> {
-  const language = await Language.load(await readFile(resolveWasmPath(GRAMMAR_WASM[name])));
-  const definitionPatterns = name === "javascript" ? JAVASCRIPT_DEFINITION_PATTERNS : TYPESCRIPT_DEFINITION_PATTERNS;
+  const language = await Language.load(await readFile(resolveWasmPath(GRAMMAR_FILES[name])));
+  const patterns = LANGUAGE_PATTERNS[name];
   return {
     language,
-    definitions: new Query(language, definitionPatterns),
-    references: new Query(language, name === "typescript" ? REFERENCE_PATTERNS : JSX_REFERENCE_PATTERNS),
-    imports: new Query(language, IMPORT_PATTERNS),
-    testCases: new Query(language, TEST_CASE_PATTERNS),
+    definitions: new Query(language, patterns.definitions),
+    references: new Query(language, patterns.references),
+    imports: patterns.imports !== undefined ? new Query(language, patterns.imports) : undefined,
+    testCases: new Query(language, patterns.testCases),
   };
 }
 
@@ -134,8 +75,8 @@ function lineRangeOf(node: Node): LineRange {
   return { startLine: node.startPosition.row + 1, endLine: node.endPosition.row + 1 };
 }
 
-function collectDefinitions(query: Query, root: Node): SymbolDefinition[] {
-  return query.matches(root).flatMap((match) => {
+function collectDefinitions(query: Query, root: Node, limits: QueryOptions): SymbolDefinition[] {
+  return query.matches(root, limits).flatMap((match) => {
     const definition = match.captures.find((capture) => capture.name === "definition")?.node;
     const name = match.captures.find((capture) => capture.name === "name")?.node;
     if (definition === undefined || name === undefined) {
@@ -149,9 +90,9 @@ function isReferenceKind(name: string): name is ReferenceKind {
   return REFERENCE_KINDS.some((kind) => kind === name);
 }
 
-function collectReferences(query: Query, root: Node): SymbolReference[] {
+function collectReferences(query: Query, root: Node, limits: QueryOptions): SymbolReference[] {
   return query
-    .captures(root)
+    .captures(root, limits)
     .flatMap((capture) =>
       isReferenceKind(capture.name)
         ? [{ name: capture.node.text, line: capture.node.startPosition.row + 1, kind: capture.name }]
@@ -159,8 +100,8 @@ function collectReferences(query: Query, root: Node): SymbolReference[] {
     );
 }
 
-function collectImports(query: Query, root: Node): ImportBinding[] {
-  return query.matches(root).flatMap((match) => {
+function collectImports(query: Query | undefined, root: Node, limits: QueryOptions): ImportBinding[] {
+  return (query?.matches(root, limits) ?? []).flatMap((match) => {
     const textOf = (name: string) => match.captures.find((capture) => capture.name === name)?.node.text;
     const specifier = textOf("specifier");
     const imported = textOf("imported");
@@ -173,50 +114,85 @@ function collectImports(query: Query, root: Node): ImportBinding[] {
   });
 }
 
-function collectTestCases(query: Query, root: Node): LineRange[] {
+function collectTestCases(query: Query, root: Node, limits: QueryOptions): LineRange[] {
   return query
-    .captures(root)
+    .captures(root, limits)
     .filter((capture) => capture.name === "testCase")
     .map((capture) => lineRangeOf(capture.node));
 }
 
-async function createSymbolExtractor(): Promise<SymbolExtractor> {
+interface ParserSession {
+  readonly parser: Parser;
+  treeKeptAlive: Tree | null;
+}
+
+function readSymbols(session: ParserSession, grammar: Grammar, source: string): FileSymbols | undefined {
+  const deadline = performance.now() + MAX_MS_PER_FILE;
+  const isOverdue = () => performance.now() > deadline;
+  const limits = { progressCallback: isOverdue };
+  session.parser.setLanguage(grammar.language);
+  session.parser.reset();
+  const tree = session.parser.parse(source, null, limits);
+  if (tree === null) {
+    return undefined;
+  }
+  session.treeKeptAlive = tree;
+  const symbols = {
+    definitions: collectDefinitions(grammar.definitions, tree.rootNode, limits),
+    references: collectReferences(grammar.references, tree.rootNode, limits),
+    imports: collectImports(grammar.imports, tree.rootNode, limits),
+    testCases: collectTestCases(grammar.testCases, tree.rootNode, limits),
+  };
+  tree.delete();
+  session.treeKeptAlive = null;
+  return isOverdue() ? undefined : symbols;
+}
+
+async function startSession(): Promise<ParserSession> {
   await Parser.init({ locateFile: () => resolveWasmPath(RUNTIME_WASM) });
-  const [typescript, tsx, javascript] = await Promise.all([
-    loadGrammar("typescript"),
-    loadGrammar("tsx"),
-    loadGrammar("javascript"),
-  ]);
-  const grammars: Readonly<Record<GrammarName, Grammar>> = { typescript, tsx, javascript };
-  const parser = new Parser();
+  return { parser: new Parser(), treeKeptAlive: null };
+}
+
+let sharedSession: Promise<ParserSession> | undefined;
+let hasRuntimeCrashed = false;
+const loadedGrammars = new Map<GrammarName, Promise<Grammar>>();
+
+async function requireGrammar(name: GrammarName): Promise<[GrammarName, Grammar]> {
+  const grammar = loadedGrammars.get(name) ?? loadGrammar(name);
+  loadedGrammars.set(name, grammar);
+  return [name, await grammar];
+}
+
+export async function loadSymbolExtractor(
+  filePaths: Iterable<string>,
+  onProblem?: (problem: string) => void,
+): Promise<SymbolExtractor> {
+  if (hasRuntimeCrashed) {
+    onProblem?.("The code parser crashed earlier, so codebase context is incomplete.");
+    return () => undefined;
+  }
+  sharedSession ??= startSession();
+  const session = await sharedSession;
+  const names = new Set([...filePaths].flatMap((filePath) => grammarFor(filePath) ?? []));
+  const grammars = new Map(await Promise.all([...names].map(requireGrammar)));
+  let slowFiles = 0;
 
   return (filePath, source) => {
-    const grammarName = GRAMMAR_BY_EXTENSION.get(path.extname(filePath));
-    if (grammarName === undefined) {
-      return undefined;
-    }
-    const grammar = grammars[grammarName];
-    parser.setLanguage(grammar.language);
-    const tree = parser.parse(source);
-    if (tree === null) {
+    const grammarName = grammarFor(filePath);
+    const grammar = grammarName !== undefined ? grammars.get(grammarName) : undefined;
+    if (grammar === undefined || hasRuntimeCrashed || slowFiles === MAX_SLOW_FILES) {
       return undefined;
     }
     try {
-      return {
-        definitions: collectDefinitions(grammar.definitions, tree.rootNode),
-        references: collectReferences(grammar.references, tree.rootNode),
-        imports: collectImports(grammar.imports, tree.rootNode),
-        testCases: collectTestCases(grammar.testCases, tree.rootNode),
-      };
-    } finally {
-      tree.delete();
+      const symbols = readSymbols(session, grammar, source);
+      if (symbols === undefined && ++slowFiles === MAX_SLOW_FILES) {
+        onProblem?.("Several files took too long to parse, so codebase context is incomplete.");
+      }
+      return symbols;
+    } catch {
+      hasRuntimeCrashed = true;
+      onProblem?.(`The code parser crashed on ${filePath}, so codebase context is incomplete.`);
+      return undefined;
     }
   };
-}
-
-let extractorPromise: Promise<SymbolExtractor> | undefined;
-
-export function loadSymbolExtractor(): Promise<SymbolExtractor> {
-  extractorPromise ??= createSymbolExtractor();
-  return extractorPromise;
 }

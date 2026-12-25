@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { EMPTY_USAGE, findingSchema, type Finding, type ReviewInput, type TokenUsage } from "../core/types.js";
+import { findingSchema, type Finding, type ReviewInput, type TokenUsage } from "../core/types.js";
 import type { LlmProvider } from "../llm/provider.js";
 import { buildReviewUserPrompt } from "./prompt.js";
 
@@ -20,14 +20,6 @@ export interface ReviewAgentOutput {
 }
 
 export async function runReviewAgent(input: ReviewAgentInput): Promise<ReviewAgentOutput> {
-  const hasReviewableHunks = input.review.files.some((file) => file.status !== "deleted" && file.hunks.length > 0);
-  if (!hasReviewableHunks) {
-    return {
-      findings: [],
-      usage: EMPTY_USAGE,
-    };
-  }
-
   const prompt = buildReviewUserPrompt(input.review);
   const result = await input.provider.generateObject(
     {

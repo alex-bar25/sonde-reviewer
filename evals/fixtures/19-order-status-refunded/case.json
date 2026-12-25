@@ -1,0 +1,16 @@
+{
+  "id": "19-order-status-refunded",
+  "title": "Add the refunded order status",
+  "description": "Support can now move an order to refunded. It is saved and published the same way as the other statuses.",
+  "expectedFindings": [
+    {
+      "file": "src/orders/status.ts",
+      "line": 24,
+      "lineTolerance": 22,
+      "keywords": [
+        "status-topics",
+        "topic"
+      ]
+    }
+  ]
+}

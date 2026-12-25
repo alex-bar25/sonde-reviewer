@@ -1,6 +1,6 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import type { DiffFile, Finding } from "../core/types.js";
+import type { DiffFile } from "../core/types.js";
 import { anchorFindings } from "./anchor.js";
 
 const SAMPLE_FILES: readonly DiffFile[] = [
@@ -46,49 +46,53 @@ const SAMPLE_FILES: readonly DiffFile[] = [
 ];
 
 describe("anchorFindings", () => {
-  it("anchors findings on valid RIGHT-side lines and formats the comment body", () => {
-    const findings: Finding[] = [
+  it("anchors findings on valid RIGHT-side lines", () => {
+    const findings = [
       {
         file: "src/app.ts",
         line: 11,
-        severity: "high",
+        endLine: null,
         title: "Off-by-one value",
-        body: "Expected y to stay 2.",
       },
     ];
 
     expect(anchorFindings(SAMPLE_FILES, findings)).toEqual([
-      {
-        path: "src/app.ts",
-        line: 11,
-        side: "RIGHT",
-        body: "**[HIGH] Off-by-one value**\n\nExpected y to stay 2.",
-      },
+      { anchor: { path: "src/app.ts", line: 11, side: "RIGHT" }, finding: findings[0] },
     ]);
   });
 
+  it("anchors a finding that spans several lines from its first to its last line", () => {
+    const finding = { file: "src/app.ts", line: 11, endLine: 12, title: "Both values" };
+
+    expect(anchorFindings(SAMPLE_FILES, [finding])[0]?.anchor).toEqual({
+      path: "src/app.ts",
+      start_line: 11,
+      start_side: "RIGHT",
+      line: 12,
+      side: "RIGHT",
+    });
+    expect(anchorFindings(SAMPLE_FILES, [{ ...finding, endLine: 40 }])).toEqual([]);
+  });
+
   it("drops findings for unknown files, deleted files, and out-of-hunk lines", () => {
-    const findings: Finding[] = [
+    const findings = [
       {
         file: "src/hallucinated.ts",
         line: 11,
-        severity: "low",
+        endLine: null,
         title: "Ghost file",
-        body: "Does not exist.",
       },
       {
         file: "src/removed.ts",
         line: 1,
-        severity: "medium",
+        endLine: null,
         title: "Deleted file",
-        body: "File was deleted.",
       },
       {
         file: "src/app.ts",
         line: 99,
-        severity: "critical",
+        endLine: null,
         title: "Outside hunk",
-        body: "Line 99 is not in diff.",
       },
     ];
 
@@ -96,45 +100,43 @@ describe("anchorFindings", () => {
   });
 
   it("deduplicates findings with the same file, line, and title regardless of case", () => {
-    const findings: Finding[] = [
+    const findings = [
       {
         file: "src/app.ts",
         line: 12,
-        severity: "medium",
+        endLine: null,
         title: "Unused Variable",
-        body: "First report.",
       },
       {
         file: "src/app.ts",
         line: 12,
-        severity: "medium",
+        endLine: null,
         title: "unused variable",
-        body: "Duplicate report.",
       },
     ];
 
     const anchored = anchorFindings(SAMPLE_FILES, findings);
     expect(anchored).toHaveLength(1);
-    expect(anchored[0]?.body).toContain("First report.");
+    expect(anchored[0]?.finding).toBe(findings[0]);
   });
 
-  it("never anchors a comment outside the diff hunks (property)", () => {
+  it("never anchors a comment outside the diff hunks (property)", async () => {
     const validLines = new Set([10, 11, 12, 13]);
     const findingArb = fc.record({
       file: fc.constantFrom("src/app.ts", "src/removed.ts", "src/other.ts"),
       line: fc.integer({ min: 1, max: 30 }),
-      severity: fc.constantFrom("critical" as const, "high" as const, "medium" as const, "low" as const),
+      endLine: fc.option(fc.integer({ min: 1, max: 30 })),
       title: fc.string({ minLength: 1, maxLength: 30 }),
-      body: fc.string({ minLength: 1, maxLength: 60 }),
     });
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(findingArb, { maxLength: 20 }), (findings) => {
         const anchored = anchorFindings(SAMPLE_FILES, findings);
-        for (const comment of anchored) {
-          expect(comment.path).toBe("src/app.ts");
-          expect(comment.side).toBe("RIGHT");
-          expect(validLines.has(comment.line)).toBe(true);
+        for (const { anchor } of anchored) {
+          expect(anchor.path).toBe("src/app.ts");
+          expect(anchor.side).toBe("RIGHT");
+          expect(validLines.has(anchor.line)).toBe(true);
+          expect(validLines.has(anchor.start_line ?? anchor.line)).toBe(true);
         }
       }),
     );

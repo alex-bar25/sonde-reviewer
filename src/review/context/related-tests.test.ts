@@ -71,6 +71,23 @@ describe("selectRelatedTestSnippets", () => {
     expect(snippets.map((snippet) => snippet.path)).toEqual(["test/jobs.test.ts", "test/retry.int.test.ts"]);
   });
 
+  it.each([
+    ["shop/tests.py", "shop/orders.py", ["shop/tests.py"]],
+    ["src/orders/tests.rs", "src/orders/mod.rs", ["src/orders/tests.rs"]],
+    ["src/orders/tests.rs", "src/orders.rs", ["src/orders/tests.rs"]],
+    ["src/it/java/shop/OrderIT.java", "src/main/java/shop/Order.java", ["src/it/java/shop/OrderIT.java"]],
+    ["shop/tests.py", "billing/orders.py", []],
+    ["src/orders/tests.rs", "src/billing.rs", []],
+  ])("links %s to a change in %s: %j", (testPath, changedPath, expected) => {
+    const snippets = selectRelatedTestSnippets({
+      changedSymbols: [{ name: "scheduleRetry", path: changedPath }],
+      candidates: [testFile(testPath, { callLines: [1], imports: new Map(), kind: "member" })],
+      visibleLines: new Map(),
+    });
+
+    expect(snippets.map((snippet) => snippet.path)).toEqual(expected);
+  });
+
   it("ignores production code and tests already visible in the diff", () => {
     const snippets = select(
       [testFile("src/jobs.ts", { callLines: [1] }), testFile("src/retry.test.ts", { callLines: [5] })],

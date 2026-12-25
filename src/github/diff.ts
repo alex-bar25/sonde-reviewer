@@ -1,6 +1,27 @@
 import parseDiff from "parse-diff";
 import type { DiffFile, DiffHunk, DiffLine } from "../core/types.js";
 
+const PATH_ESCAPES = /((?:\\[0-3][0-7]{2})+)|\\([abtnvfr"\\])/g;
+const ESCAPED_CHARACTERS: Readonly<Record<string, string>> = {
+  a: "\x07",
+  b: "\b",
+  t: "\t",
+  n: "\n",
+  v: "\v",
+  f: "\f",
+  r: "\r",
+};
+
+function decodeGitPath(quotedPath: string): string {
+  return quotedPath.replace(PATH_ESCAPES, (_match, octalBytes: string | undefined, character: string) => {
+    if (octalBytes === undefined) {
+      return ESCAPED_CHARACTERS[character] ?? character;
+    }
+    const bytes = octalBytes.split("\\").slice(1);
+    return Buffer.from(bytes.map((byte) => Number.parseInt(byte, 8))).toString("utf8");
+  });
+}
+
 function resolveStatus(file: parseDiff.File): DiffFile["status"] {
   if (file.deleted === true || file.to === "/dev/null") {
     return "deleted";
@@ -75,23 +96,19 @@ function mapHunk(chunk: parseDiff.Chunk): DiffHunk {
 }
 
 export function parsePullRequestDiff(rawDiff: string): DiffFile[] {
-  if (rawDiff.trim().length === 0) {
-    return [];
-  }
-
   const parsed = parseDiff(rawDiff);
   const files: DiffFile[] = [];
 
   for (const file of parsed) {
     const status = resolveStatus(file);
-    const path = resolvePath(file, status);
+    const path = decodeGitPath(resolvePath(file, status));
     if (path.length === 0) {
       continue;
     }
 
     files.push({
       path,
-      previousPath: status === "renamed" ? (file.from ?? null) : null,
+      previousPath: status === "renamed" && file.from !== undefined ? decodeGitPath(file.from) : null,
       status,
       hunks: file.chunks.map(mapHunk),
     });

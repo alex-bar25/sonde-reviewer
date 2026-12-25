@@ -1,0 +1,22 @@
+diff --git a/src/orders/status.ts b/src/orders/status.ts
+index bde3ada..b430c1c 100644
+--- a/src/orders/status.ts
++++ b/src/orders/status.ts
+@@ -1,7 +1,7 @@
+ import { publishStatus } from "./publish";
+ import { saveStatus } from "./store";
+ 
+-export const ORDER_STATUSES = ["placed", "paid", "shipped", "delivered"] as const;
++export const ORDER_STATUSES = ["placed", "paid", "shipped", "delivered", "refunded"] as const;
+ 
+ export type OrderStatus = (typeof ORDER_STATUSES)[number];
+ 
+@@ -19,3 +19,8 @@ export async function markDelivered(orderId: string): Promise<void> {
+   await saveStatus(orderId, "delivered");
+   await publishStatus(orderId, "delivered");
+ }
++
++export async function markRefunded(orderId: string): Promise<void> {
++  await saveStatus(orderId, "refunded");
++  await publishStatus(orderId, "refunded");
++}

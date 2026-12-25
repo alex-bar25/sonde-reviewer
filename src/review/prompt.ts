@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import type { CodeSnippet, DiffFile, DiffLine, ReviewInput } from "../core/types.js";
 import type { AgentPrompts, AgentRole } from "./agents/router.js";
-import { isSecretFile } from "./secret-files.js";
+import { comesFromSecretFile } from "./secret-files.js";
 
 function formatDiffLine(line: DiffLine): string {
   if (line.type === "del") {
@@ -47,7 +47,7 @@ export function buildReviewUserPrompt(review: ReviewInput): string {
     `Title: ${review.title}`,
     review.description.length > 0 ? `Description:\n${review.description}` : "Description: (empty)",
     ...review.files
-      .filter((file) => file.hunks.length > 0 && file.status !== "deleted" && !isSecretFile(file.path))
+      .filter((file) => file.hunks.length > 0 && file.status !== "deleted" && !comesFromSecretFile(file))
       .map(formatDiffFile),
   ];
 

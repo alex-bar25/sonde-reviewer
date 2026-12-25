@@ -1,0 +1,21 @@
+diff --git a/src/customers/search.ts b/src/customers/search.ts
+new file mode 100644
+index 0000000..6548b5a
+--- /dev/null
++++ b/src/customers/search.ts
+@@ -0,0 +1,15 @@
++import type { Database } from "../db";
++
++const PAGE_SIZE = 25;
++
++export interface Customer {
++  readonly id: number;
++  readonly name: string;
++  readonly email: string;
++}
++
++export function searchCustomers(db: Database, params: URLSearchParams): Promise<Customer[]> {
++  const term = params.get("q") ?? "";
++  const page = Math.max(1, Number.parseInt(params.get("page") ?? "", 10) || 1);
++  return db.query<Customer>(`SELECT id, name, email FROM customers WHERE name ILIKE '%${term}%' ORDER BY id LIMIT ${String(PAGE_SIZE)} OFFSET ${String(page * PAGE_SIZE)}`);
++}

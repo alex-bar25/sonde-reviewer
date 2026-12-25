@@ -1,6 +1,6 @@
 import { collectDiffRightLines } from "../../core/diff.js";
 import type { ReviewInput } from "../../core/types.js";
-import { isSecretFile } from "../secret-files.js";
+import { comesFromSecretFile } from "../secret-files.js";
 import {
   isSafeRepoRelativePath,
   type StaticFinding,
@@ -35,13 +35,8 @@ export const EMPTY_STATIC_SECURITY_OUTPUT: StaticSecurityOutput = {
   detectedSecrets: [],
 };
 
-function toToolReport(outcome: StaticToolOutcome<unknown>, findingCount: number): StaticToolReport {
-  return {
-    tool: outcome.tool,
-    status: outcome.status,
-    findingCount,
-    note: outcome.note,
-  };
+function toToolReport({ tool, status, note }: StaticToolOutcome<unknown>): StaticToolReport {
+  return { tool, status, note };
 }
 
 export async function runStaticSecurityTools(input: StaticSecurityInput): Promise<StaticSecurityOutput> {
@@ -53,9 +48,11 @@ export async function runStaticSecurityTools(input: StaticSecurityInput): Promis
 
   const validLinesByFile = collectDiffRightLines(input.review.files);
   const toolOptions = { signal: input.signal, exec: input.exec };
-  const semgrepFiles = [...validLinesByFile.keys()].filter(
-    (file) => isSafeRepoRelativePath(file) && !isSecretFile(file),
-  );
+  const semgrepFiles = input.review.files
+    .filter(
+      (file) => validLinesByFile.has(file.path) && isSafeRepoRelativePath(file.path) && !comesFromSecretFile(file),
+    )
+    .map((file) => file.path);
 
   const [semgrep, gitleaks] = await Promise.all([
     runSemgrep({ ...toolOptions, cwd: input.cwd, files: semgrepFiles }),
@@ -75,7 +72,7 @@ export async function runStaticSecurityTools(input: StaticSecurityInput): Promis
   return {
     semgrepFindings,
     gitleaksFindings,
-    toolReports: [toToolReport(semgrep, semgrepFindings.length), toToolReport(gitleaks, gitleaksFindings.length)],
+    toolReports: [toToolReport(semgrep), toToolReport(gitleaks)],
     detectedSecrets: gitleaks.value.detectedSecrets,
   };
 }

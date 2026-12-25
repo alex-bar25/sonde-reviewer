@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ConfigError } from "../src/core/errors.js";
 import { anchorFindings } from "../src/github/anchor.js";
 import type { AgentPrompts } from "../src/review/agents/router.js";
@@ -23,6 +23,14 @@ function requireFixture(fixtures: readonly EvalFixture[], id: string): EvalFixtu
   return fixture;
 }
 
+async function writeTree(root: string, tree: Readonly<Record<string, string>>): Promise<void> {
+  for (const [filePath, content] of Object.entries(tree)) {
+    const target = path.join(root, filePath);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, content, "utf8");
+  }
+}
+
 describe("loadEvalFixtures", () => {
   it("loads all committed fixtures and verifies every expected finding anchors in its diff", async () => {
     const fixtures = await loadEvalFixtures();
@@ -40,6 +48,9 @@ describe("loadEvalFixtures", () => {
             file: expected.file,
             line: expected.line,
             severity: "high",
+            category: "logic",
+            endLine: null,
+            suggestion: null,
             title: "Fixture check",
             body: "Verifies expected line exists in diff.",
           },
@@ -48,6 +59,24 @@ describe("loadEvalFixtures", () => {
           anchored,
           `Expected finding in ${fixture.id} must anchor on ${expected.file}:${String(expected.line)}`,
         ).toHaveLength(1);
+      }
+    }
+  });
+
+  it("commits only diffs whose new lines match the fixture's repo snapshot", async () => {
+    const fixtures = await loadEvalFixtures();
+
+    for (const { id, repoDir, files } of fixtures) {
+      if (repoDir === undefined) {
+        continue;
+      }
+      for (const file of files) {
+        const repoLines = (await readFile(path.join(repoDir, file.path), "utf8")).split("\n");
+        const shown = file.hunks.flatMap((hunk) => hunk.lines).filter((line) => line.newLine !== null);
+        expect(
+          shown.map((line) => line.content),
+          `${id}: ${file.path}`,
+        ).toEqual(shown.map((line) => repoLines[(line.newLine ?? 0) - 1]));
       }
     }
   });
@@ -82,6 +111,9 @@ describe("runEvalSuite", () => {
               file: "src/db/users.ts",
               line: 4,
               severity: "critical",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
               title: "SQL injection via template string",
               body: "Use parameterized queries instead of interpolating email.",
             },
@@ -89,6 +121,9 @@ describe("runEvalSuite", () => {
               file: "src/db/users.ts",
               line: 5,
               severity: "low",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
               title: "Weak nit",
               body: "Refuted by judge.",
             },
@@ -96,6 +131,9 @@ describe("runEvalSuite", () => {
               file: "src/db/users.ts",
               line: 999,
               severity: "low",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
               title: "Hallucinated out-of-diff line",
               body: "Dropped before judging.",
             },
@@ -129,8 +167,8 @@ describe("runEvalSuite", () => {
         kind: "output",
         value: {
           verdicts: [
-            { index: 0, score: 95, reason: "Confirmed SQL injection." },
-            { index: 1, score: 30, reason: "False positive nit." },
+            { index: 0, score: 95, reason: "Confirmed SQL injection.", suggestionIsCorrect: false, duplicateOf: null },
+            { index: 1, score: 30, reason: "False positive nit.", suggestionIsCorrect: false, duplicateOf: null },
           ],
         },
         inputTokens: 120,
@@ -172,6 +210,9 @@ describe("runEvalSuite", () => {
               file: "src/retry.ts",
               line: 2,
               severity: "high",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
               title: "Callers still pass milliseconds",
               body: "retrySync passes 30000, now read as seconds.",
             },
@@ -180,7 +221,14 @@ describe("runEvalSuite", () => {
       },
     ]);
     const judgeProvider = new FakeLlmProvider([
-      { kind: "output", value: { verdicts: [{ index: 0, score: 90, reason: "Caller confirms it." }] } },
+      {
+        kind: "output",
+        value: {
+          verdicts: [
+            { index: 0, score: 90, reason: "Caller confirms it.", suggestionIsCorrect: false, duplicateOf: null },
+          ],
+        },
+      },
     ]);
 
     await runEvalSuite({
@@ -230,5 +278,91 @@ describe("runEvalSuite", () => {
       }),
     ).rejects.toMatchObject({ name: "AbortError" });
     expect(provider.calls).toHaveLength(0);
+  });
+});
+
+describe("runEvalSuite with a fixture repository", () => {
+  const STATUS_DIFF = `diff --git a/src/status.ts b/src/status.ts
+--- a/src/status.ts
++++ b/src/status.ts
+@@ -1,1 +1,1 @@
+-export const STATUSES = ["new", "paid", "sent"];
++export const STATUSES = ["new", "paid", "sent", "refunded"];
+`;
+  let workDir: string;
+  let fixturesDir: string;
+  let checkoutsDir: string;
+
+  beforeEach(async () => {
+    workDir = await mkdtemp(path.join(os.tmpdir(), "sonde-eval-"));
+    fixturesDir = path.join(workDir, "fixtures");
+    checkoutsDir = path.join(workDir, "checkouts");
+    await mkdir(checkoutsDir);
+    await writeTree(path.join(fixturesDir, "status"), {
+      "case.json": JSON.stringify({ id: "status", title: "Add refunds", expectedFindings: [] }),
+      "pr.diff": STATUS_DIFF,
+      "repo/src/status.ts": 'export const STATUSES = ["new", "paid", "sent", "refunded"];\n',
+    });
+    vi.stubEnv("TMPDIR", checkoutsDir);
+  });
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await rm(workDir, { recursive: true, force: true });
+  });
+
+  async function reviewPrompt(): Promise<string> {
+    const provider = new FakeLlmProvider([{ kind: "output", value: { findings: [] } }]);
+    await runEvalSuite({
+      provider,
+      fixtures: await loadEvalFixtures(fixturesDir),
+      agentPrompts: TEST_AGENT_PROMPTS,
+      judgePrompt: "Judge",
+    });
+    return provider.calls[0]?.prompt ?? "";
+  }
+
+  it("commits the history folders in name order before the PR state", async () => {
+    await writeTree(path.join(fixturesDir, "status", "history"), {
+      "03-sent/src/status.ts": 'export const STATUSES = ["new", "paid", "sent"];\n',
+      "03-sent/config/emails.json": '{\n  "new": "welcome",\n  "paid": "receipt",\n  "sent": "tracking"\n}\n',
+      "01-new/src/status.ts": 'export const STATUSES = ["new"];\n',
+      "01-new/config/emails.json": '{\n  "new": "welcome"\n}\n',
+      "02-paid/src/status.ts": 'export const STATUSES = ["new", "paid"];\n',
+      "02-paid/config/emails.json": '{\n  "new": "welcome",\n  "paid": "receipt"\n}\n',
+    });
+
+    expect(await reviewPrompt()).toContain(
+      [
+        "File: config/emails.json (outside the diff, untrusted). Usually changes together with src/status.ts (3 of its last 3 commits), but this PR does not change it.",
+        "L1 {",
+        'L2   "new": "welcome",',
+        'L3   "paid": "receipt",',
+        'L4   "sent": "tracking"',
+        "L5 }",
+      ].join("\n"),
+    );
+  });
+
+  it("commits a fixture without history folders once", async () => {
+    await writeTree(path.join(fixturesDir, "status", "repo"), {
+      "src/label.ts":
+        "export function labelOf(status: string): string {\n  const text = status.trim();\n  return text;\n}\n",
+    });
+
+    expect(await reviewPrompt()).toContain(
+      "File: src/label.ts (outside the diff, untrusted). Recently merged code next to src/status.ts, as an example of how this repository does things.",
+    );
+  });
+
+  it("removes the temporary repository after the review and after a failure", async () => {
+    await reviewPrompt();
+    expect(await readdir(checkoutsDir)).toEqual([]);
+
+    await writeTree(path.join(fixturesDir, "status", "history"), {
+      "01-same-as-pr/src/status.ts": 'export const STATUSES = ["new", "paid", "sent", "refunded"];\n',
+    });
+    await expect(reviewPrompt()).rejects.toBeInstanceOf(ConfigError);
+    expect(await readdir(checkoutsDir)).toEqual([]);
   });
 });

@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { Finding } from "../src/core/types.js";
 import type { ExpectedFinding } from "./schema.js";
@@ -19,6 +19,9 @@ describe("scoreCase", () => {
         file: "src/users.ts",
         line: 12,
         severity: "critical",
+        category: "logic",
+        endLine: null,
+        suggestion: null,
         title: "SQL injection risk",
         body: "Use parameterized queries.",
       },
@@ -49,6 +52,9 @@ describe("scoreCase", () => {
         file: "src/users.ts",
         line: 13,
         severity: "high",
+        category: "logic",
+        endLine: null,
+        suggestion: null,
         title: "SQL injection",
         body: "Interpolated query.",
       },
@@ -67,6 +73,9 @@ describe("scoreCase", () => {
         file: "src/users.ts",
         line: 10,
         severity: "low",
+        category: "logic",
+        endLine: null,
+        suggestion: null,
         title: "Naming nit",
         body: "Rename variable id.",
       },
@@ -95,6 +104,9 @@ describe("scoreCase", () => {
         file: "src/auth.ts",
         line: 5,
         severity: "critical",
+        category: "logic",
+        endLine: null,
+        suggestion: null,
         title: "Substring match",
         body: "Avoid includes for role check.",
       },
@@ -102,6 +114,9 @@ describe("scoreCase", () => {
         file: "src/auth.ts",
         line: 6,
         severity: "high",
+        category: "logic",
+        endLine: null,
+        suggestion: null,
         title: "Role equality",
         body: "Use strict equality.",
       },
@@ -132,6 +147,9 @@ describe("scoreCase", () => {
         file: "src/clean.ts",
         line: 4,
         severity: "low",
+        category: "logic",
+        endLine: null,
+        suggestion: null,
         title: "Bogus warning",
         body: "Not an actual bug.",
       },
@@ -146,7 +164,7 @@ describe("scoreCase", () => {
     });
   });
 
-  it("always produces precision, recall, and f1 within [0, 1] and conserves counts (property)", () => {
+  it("always produces precision, recall, and f1 within [0, 1] and conserves counts (property)", async () => {
     const expectedArb = fc.record({
       file: fc.constantFrom("a.ts", "b.ts"),
       line: fc.integer({ min: 1, max: 20 }),
@@ -161,7 +179,7 @@ describe("scoreCase", () => {
       body: fc.constantFrom("race condition", "details"),
     });
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(expectedArb, { maxLength: 6 }),
         fc.array(actualArb, { maxLength: 6 }),

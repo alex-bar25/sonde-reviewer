@@ -1,0 +1,13 @@
+diff --git a/src/money/currencies.ts b/src/money/currencies.ts
+index eca3daf..10de37a 100644
+--- a/src/money/currencies.ts
++++ b/src/money/currencies.ts
+@@ -6,6 +6,8 @@ export const CURRENCIES = [
+   "KWD",
+   "ISK",
+   "CLP",
++  "SEK",
++  "NOK",
+ ] as const;
+ 
+ export type Currency = (typeof CURRENCIES)[number];

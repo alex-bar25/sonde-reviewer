@@ -30,6 +30,19 @@ interface CallSiteSelection extends CallSiteSearch {
 
 const CONTEXT_RADIUS = 3;
 
+const MAX_BLOCK_LINES = 40;
+
+function lineCount({ startLine, endLine }: LineRange): number {
+  return endLine - startLine + 1;
+}
+
+export function blockAround({ reference }: CallSite, blocks: readonly LineRange[]): LineRange | undefined {
+  const [innermost] = blocks
+    .filter((block) => block.startLine <= reference.line && reference.line <= block.endLine)
+    .toSorted((left, right) => lineCount(left) - lineCount(right));
+  return innermost !== undefined && lineCount(innermost) <= MAX_BLOCK_LINES ? innermost : undefined;
+}
+
 export function linesAround({ file, reference }: CallSite): LineRange {
   return {
     startLine: Math.max(1, reference.line - CONTEXT_RADIUS),
@@ -93,7 +106,9 @@ function callSitesOf(
       .map((reference) => ({ file, reference })),
   );
   const byMatch = Map.groupBy(sites, (site) => matchCall(site, symbol, filesByPath));
-  return [...(byMatch.get("confirmed") ?? []), ...(byMatch.get("possible") ?? [])];
+  const matches = [...(byMatch.get("confirmed") ?? []), ...(byMatch.get("possible") ?? [])];
+  const onePerLine = new Map(matches.map((site) => [`${site.file.path}:${String(site.reference.line)}`, site]));
+  return [...onePerLine.values()];
 }
 
 export function selectCallSiteSnippets(selection: CallSiteSelection): CodeSnippet[] {
@@ -118,7 +133,7 @@ export function selectCallSiteSnippets(selection: CallSiteSelection): CodeSnippe
       const snippet = selection.toSnippet(site, symbol);
       const tokens = encodeText(snippet.content).length;
       if (tokens > remainingTokens) {
-        return selected;
+        continue;
       }
       selected.push(snippet);
       remainingTokens -= tokens;

@@ -54,14 +54,14 @@ function shouldReplaceFinding(existing: Finding, candidate: Finding): boolean {
 }
 
 function mergeAgentFindings(roleResults: readonly RoleFindings[]): CandidateFinding[] {
-  const mergedByLocation = new Map<string, MergedFinding>();
+  const mergedByProblem = new Map<string, MergedFinding>();
 
   for (const { role, findings } of roleResults) {
     for (const finding of findings) {
-      const key = `${finding.file}:${String(finding.line)}`;
-      const existing = mergedByLocation.get(key);
+      const key = `${finding.file}:${String(finding.line)}:${finding.category}`;
+      const existing = mergedByProblem.get(key);
       if (existing === undefined) {
-        mergedByLocation.set(key, { finding, roles: new Set([role]) });
+        mergedByProblem.set(key, { finding, roles: new Set([role]) });
         continue;
       }
 
@@ -72,7 +72,7 @@ function mergeAgentFindings(roleResults: readonly RoleFindings[]): CandidateFind
     }
   }
 
-  return [...mergedByLocation.values()].map((entry) => ({
+  return [...mergedByProblem.values()].map((entry) => ({
     finding: entry.finding,
     signals: { agentAgreementCount: entry.roles.size },
   }));

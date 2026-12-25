@@ -1,7 +1,16 @@
 import type { Finding, ReviewInput } from "../../core/types.js";
 
+export const REDACTED = "[REDACTED]";
+
+const KEY_MATERIAL = /(?<=^|["'`])[A-Za-z0-9+/=]{16,}(?=$|["'`\\])|[A-Za-z0-9+/=]{40,}/g;
+
+function secretParts(secret: string): string[] {
+  const lines = secret.split(/\r?\n/).map((line) => line.trim());
+  return [secret, ...lines.flatMap((line) => line.match(KEY_MATERIAL) ?? [])];
+}
+
 export function createSecretRedactor(secrets: readonly string[]): (text: string) => string {
-  const uniqueSecrets = [...new Set(secrets.filter((secret) => secret.length > 0))].toSorted(
+  const uniqueSecrets = [...new Set(secrets.filter((secret) => secret.length > 0).flatMap(secretParts))].toSorted(
     (left, right) => right.length - left.length,
   );
   if (uniqueSecrets.length === 0) {
@@ -10,7 +19,7 @@ export function createSecretRedactor(secrets: readonly string[]): (text: string)
   return (text) => {
     let output = text;
     for (const secret of uniqueSecrets) {
-      output = output.replaceAll(secret, "[REDACTED]");
+      output = output.replaceAll(secret, REDACTED);
     }
     return output;
   };
@@ -21,6 +30,7 @@ export function redactFindingText<T extends Finding>(finding: T, redact: (text: 
     ...finding,
     title: redact(finding.title),
     body: redact(finding.body),
+    suggestion: finding.suggestion !== null ? redact(finding.suggestion) : null,
   };
 }
 

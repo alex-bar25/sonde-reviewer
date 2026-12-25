@@ -129,4 +129,24 @@ index 1111111..2222222 100644
       { type: "add", content: "const b = 3;", oldLine: null, newLine: 2 },
     ]);
   });
+
+  it("decodes paths that Git quotes", () => {
+    const quoted = (name: string) => `diff --git "a/${name}" "b/${name}"
+--- "a/${name}"
++++ "b/${name}"
+@@ -1 +1 @@
+-a
++b
+`;
+    const renamed = `diff --git "a/alt \\303\\251.ts" "b/neu \\303\\251.ts"
+similarity index 100%
+rename from "alt \\303\\251.ts"
+rename to "neu \\303\\251.ts"
+`;
+    const names = [String.raw`gr\303\266\303\237e.ts`, String.raw`a\"b.ts`, String.raw`c\\303.ts`, String.raw`t\tb.ts`];
+    const files = parsePullRequestDiff([...names.map(quoted), renamed].join(""));
+
+    expect(files.map((file) => file.path)).toEqual(["größe.ts", 'a"b.ts', String.raw`c\303.ts`, "t\tb.ts", "neu é.ts"]);
+    expect(files.at(-1)?.previousPath).toBe("alt é.ts");
+  });
 });

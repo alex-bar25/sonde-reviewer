@@ -125,6 +125,22 @@ describe("selectCalleeSnippets", () => {
     expect(snippets.map((snippet) => snippet.path)).toEqual(["src/a.ts", "src/b.ts"]);
   });
 
+  it("shows a class once instead of repeating the constructors that share its name", () => {
+    const snippets = selectCalleeSnippets({
+      calledNames: [{ name: "Queue", path: "src/Checkout.java", definedIn: undefined }],
+      candidates: [
+        sourceFile("src/Queue.java", 10, [
+          { name: "Queue", startLine: 1, endLine: 10 },
+          { name: "Queue", startLine: 2, endLine: 4 },
+          { name: "Queue", startLine: 5, endLine: 7 },
+        ]),
+      ],
+      visibleLines: new Map(),
+    });
+
+    expect(snippets.map((snippet) => [snippet.startLine, snippet.content.split("\n").length])).toEqual([[1, 10]]);
+  });
+
   it("skips names that are defined more than twice or not at all", () => {
     const snippets = selectCalleeSnippets({
       calledNames: [...CALLED, { name: "setTimeout", path: "src/checkout.ts", definedIn: undefined }],
@@ -212,6 +228,20 @@ describe("selectCalleeSnippets", () => {
     });
 
     expect(snippets.map((snippet) => snippet.path)).toEqual(["src/one.ts", "src/two.ts"]);
+  });
+
+  it("skips a definition that exceeds the token budget and keeps looking for smaller ones", () => {
+    const snippets = selectCalleeSnippets({
+      calledNames: ["large", "small"].map((name) => ({ name, path: "src/checkout.ts", definedIn: undefined })),
+      candidates: [
+        sourceFile("src/large.ts", 30, [{ name: "large", startLine: 1, endLine: 30 }]),
+        sourceFile("src/small.ts", 5, [{ name: "small", startLine: 1, endLine: 2 }]),
+      ],
+      visibleLines: new Map(),
+      budget: { maxCallees: 5, maxLinesPerDefinition: 40, maxTotalTokens: 40 },
+    });
+
+    expect(snippets.map((snippet) => snippet.path)).toEqual(["src/small.ts"]);
   });
 
   it("stops adding definitions once the token budget is spent", () => {

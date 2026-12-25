@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { selectCallSiteSnippets } from "./call-sites.js";
 import { selectCallerSnippets } from "./callers.js";
 import type { SourceFile } from "./source-files.js";
-import type { FileSymbols } from "./symbols.js";
+import { loadSymbolExtractor, type FileSymbols } from "./symbols.js";
 
 function sourceFile(
   path: string,
@@ -36,6 +37,52 @@ describe("selectCallerSnippets", () => {
         reason: "Calls scheduleRetry, which this PR changes in src/retry.ts.",
       },
     ]);
+  });
+
+  it("shows the whole function around the call, unless it is longer than 40 lines", () => {
+    const definitions = [
+      { name: "Worker", startLine: 1, endLine: 100 },
+      { name: "short", startLine: 10, endLine: 30 },
+      { name: "long", startLine: 40, endLine: 80 },
+      { name: "oneLine", startLine: 90, endLine: 90 },
+    ];
+    const references = [29, 60, 90].map((line) => ({ name: "scheduleRetry", line, kind: "call" }) as const);
+    const snippets = selectCallerSnippets({
+      changedSymbols,
+      candidates: [sourceFile("src/jobs.ts", 100, references, { definitions })],
+      visibleLines: new Map(),
+    });
+
+    expect(snippets.map(({ startLine, content }) => [startLine, content.split("\n").at(-1)])).toEqual([
+      [10, "line 32"],
+      [57, "line 63"],
+      [87, "line 93"],
+    ]);
+  });
+
+  it("finds the callers of a changed Rust constructor and not those of other types", async () => {
+    const extract = await loadSymbolExtractor(["src/orders.rs"]);
+    const parse = (path: string, source: string): SourceFile => ({
+      path,
+      source,
+      symbols: extract(path, source) ?? { definitions: [], references: [], imports: [], testCases: [] },
+      imports: new Map(),
+    });
+    const orders = parse("src/orders.rs", "struct Orders;\nimpl Orders {\n  fn new() -> Self { Orders }\n}");
+    const changed = orders.symbols.definitions.filter((definition) => definition.startLine === 3);
+
+    const snippets = selectCallerSnippets({
+      changedSymbols: changed.map(({ name }) => ({ name, path: orders.path })),
+      candidates: [
+        orders,
+        parse("src/a.rs", "fn a() { Vec::new(); }"),
+        parse("src/b.rs", "fn b() { Orders::new(); }"),
+        parse("src/c.rs", "fn c() { HashMap::new(); }"),
+      ],
+      visibleLines: new Map(),
+    });
+
+    expect(snippets.map((snippet) => snippet.path)).toEqual(["src/b.rs"]);
   });
 
   it("clips the window at the start and end of the file", () => {
@@ -178,6 +225,38 @@ describe("selectCallerSnippets", () => {
     });
 
     expect(snippets.map((snippet) => snippet.startLine)).toEqual([2, 12]);
+  });
+
+  it("skips a call site that exceeds the token budget and keeps looking for smaller ones", () => {
+    const call = { name: "scheduleRetry", line: 1, kind: "call" } as const;
+    const bundle = { ...sourceFile("src/bundle.ts", 1, [call]), source: "scheduleRetry();".repeat(50) };
+
+    const snippets = selectCallerSnippets(
+      { changedSymbols, candidates: [bundle, sourceFile("src/jobs.ts", 1, [call])], visibleLines: new Map() },
+      { maxPerSymbol: 3, maxTotalTokens: 40 },
+    );
+
+    expect(snippets.map((snippet) => snippet.path)).toEqual(["src/jobs.ts"]);
+  });
+
+  it("tries a minified line with many calls only once when it exceeds the token budget", () => {
+    const call = { name: "scheduleRetry", line: 1, kind: "call" } as const;
+    const triedLines: number[] = [];
+
+    const snippets = selectCallSiteSnippets({
+      changedSymbols,
+      candidates: [sourceFile("dist/bundle.js", 1, [call, call, call])],
+      visibleLines: new Map(),
+      budget: { maxPerSymbol: 3, maxTotalTokens: 0 },
+      accepts: () => true,
+      toSnippet: ({ file, reference }) => {
+        triedLines.push(reference.line);
+        return { path: file.path, startLine: reference.line, content: file.source, reason: "" };
+      },
+    });
+
+    expect(snippets).toEqual([]);
+    expect(triedLines).toEqual([1]);
   });
 
   it("stops adding snippets once the token budget is spent", () => {

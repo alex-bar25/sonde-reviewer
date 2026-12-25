@@ -1,6 +1,6 @@
 import picomatch from "picomatch";
 import type { DiffFile } from "../../core/types.js";
-import { isSecretFile } from "../secret-files.js";
+import { comesFromSecretFile } from "../secret-files.js";
 
 const AGENT_ROLES = ["frontend", "backend", "security"] as const;
 export type AgentRole = (typeof AGENT_ROLES)[number];
@@ -35,22 +35,19 @@ const DEFAULT_SECURITY_PATTERNS = [
   "**/*.dockerfile",
 ];
 
-function compileMatcher(patterns: readonly string[]): (filePath: string) => boolean {
-  if (patterns.length === 0) {
-    return () => false;
-  }
-  return picomatch([...patterns], { dot: true });
-}
+const MATCH_OPTIONS = { dot: true };
 
 function buildRoleMatchers(rules?: RoutingRules): Readonly<Record<AgentRole, (filePath: string) => boolean>> {
   const customFrontend = rules?.agents?.frontend;
   const customBackend = rules?.agents?.backend;
   const customSecurity = rules?.agents?.security;
 
-  const isFrontend = compileMatcher(customFrontend ?? DEFAULT_FRONTEND_PATTERNS);
+  const isFrontend = picomatch([...(customFrontend ?? DEFAULT_FRONTEND_PATTERNS)], MATCH_OPTIONS);
   const isBackend =
-    customBackend !== undefined ? compileMatcher(customBackend) : (filePath: string) => !isFrontend(filePath);
-  const isSecurity = compileMatcher(customSecurity ?? DEFAULT_SECURITY_PATTERNS);
+    customBackend !== undefined
+      ? picomatch([...customBackend], MATCH_OPTIONS)
+      : (filePath: string) => !isFrontend(filePath);
+  const isSecurity = picomatch([...(customSecurity ?? DEFAULT_SECURITY_PATTERNS)], MATCH_OPTIONS);
 
   return {
     frontend: isFrontend,
@@ -60,10 +57,9 @@ function buildRoleMatchers(rules?: RoutingRules): Readonly<Record<AgentRole, (fi
 }
 
 export function selectReviewableFiles(files: readonly DiffFile[], rules?: RoutingRules): DiffFile[] {
-  const ignorePatterns = [...DEFAULT_IGNORE_PATTERNS, ...(rules?.ignore ?? [])];
-  const isIgnored = compileMatcher(ignorePatterns);
+  const isIgnored = picomatch([...DEFAULT_IGNORE_PATTERNS, ...(rules?.ignore ?? [])], MATCH_OPTIONS);
   return files.filter(
-    (file) => file.status !== "deleted" && file.hunks.length > 0 && !isSecretFile(file.path) && !isIgnored(file.path),
+    (file) => file.status !== "deleted" && file.hunks.length > 0 && !comesFromSecretFile(file) && !isIgnored(file.path),
   );
 }
 

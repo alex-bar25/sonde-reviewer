@@ -52,6 +52,12 @@ async function writeRepoFile(relativePath: string, content: string): Promise<voi
   await writeFile(target, content);
 }
 
+async function commitAll(message: string): Promise<void> {
+  const identity = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"];
+  await execa("git", ["add", "--all"], { cwd: repoDir });
+  await execa("git", [...identity, "commit", "--quiet", "--message", message], { cwd: repoDir });
+}
+
 beforeEach(async () => {
   repoDir = await mkdtemp(path.join(tmpdir(), "sonde-context-"));
   outsideDir = await mkdtemp(path.join(tmpdir(), "sonde-outside-"));
@@ -70,16 +76,14 @@ describe("collectCodebaseContext", () => {
 
     const outcome = await collectCodebaseContext({ cwd: repoDir, files: [RETRY_DIFF] });
 
-    expect(outcome).toEqual({
-      snippets: [
-        {
-          path: "src/jobs.ts",
-          startLine: 1,
-          content: JOBS_SOURCE,
-          reason: "Calls scheduleRetry, which this PR changes in src/retry.ts.",
-        },
-      ],
-    });
+    expect(outcome.snippets).toEqual([
+      {
+        path: "src/jobs.ts",
+        startLine: 1,
+        content: JOBS_SOURCE,
+        reason: "Calls scheduleRetry, which this PR changes in src/retry.ts.",
+      },
+    ]);
   });
 
   it("returns definitions of functions that added lines call", async () => {
@@ -116,20 +120,18 @@ describe("collectCodebaseContext", () => {
 
     const outcome = await collectCodebaseContext({ cwd: repoDir, files: [checkoutDiff] });
 
-    expect(outcome).toEqual({
-      snippets: [
-        {
-          path: "src/payments.ts",
-          startLine: 1,
-          content: [
-            "export function chargeCard(customerId: string, amountCents: number): string {",
-            "  return customerId + amountCents;",
-            "}",
-          ].join("\n"),
-          reason: "Defines chargeCard, which changed code in src/checkout.ts calls.",
-        },
-      ],
-    });
+    expect(outcome.snippets).toEqual([
+      {
+        path: "src/payments.ts",
+        startLine: 1,
+        content: [
+          "export function chargeCard(customerId: string, amountCents: number): string {",
+          "  return customerId + amountCents;",
+          "}",
+        ].join("\n"),
+        reason: "Defines chargeCard, which changed code in src/checkout.ts calls.",
+      },
+    ]);
   });
 
   it("follows imports to tell same-named functions apart", async () => {
@@ -141,16 +143,14 @@ describe("collectCodebaseContext", () => {
 
     const outcome = await collectCodebaseContext({ cwd: repoDir, files: [RETRY_DIFF] });
 
-    expect(outcome).toEqual({
-      snippets: [
-        {
-          path: "src/jobs.ts",
-          startLine: 1,
-          content: renamedCall,
-          reason: "Calls scheduleRetry (imported as retry), which this PR changes in src/retry.ts.",
-        },
-      ],
-    });
+    expect(outcome.snippets).toEqual([
+      {
+        path: "src/jobs.ts",
+        startLine: 1,
+        content: renamedCall,
+        reason: "Calls scheduleRetry (imported as retry), which this PR changes in src/retry.ts.",
+      },
+    ]);
   });
 
   it("returns the test case that covers a changed function", async () => {
@@ -160,16 +160,14 @@ describe("collectCodebaseContext", () => {
 
     const outcome = await collectCodebaseContext({ cwd: repoDir, files: [RETRY_DIFF] });
 
-    expect(outcome).toEqual({
-      snippets: [
-        {
-          path: "src/retry.test.ts",
-          startLine: 3,
-          content: testCase,
-          reason: "Tests scheduleRetry, which this PR changes in src/retry.ts.",
-        },
-      ],
-    });
+    expect(outcome.snippets).toEqual([
+      {
+        path: "src/retry.test.ts",
+        startLine: 3,
+        content: testCase,
+        reason: "Tests scheduleRetry, which this PR changes in src/retry.ts.",
+      },
+    ]);
   });
 
   it("never reads git-ignored files, secret files, or symlinks", async () => {
@@ -183,7 +181,27 @@ describe("collectCodebaseContext", () => {
 
     const outcome = await collectCodebaseContext({ cwd: repoDir, files: [RETRY_DIFF] });
 
-    expect(outcome).toEqual({ snippets: [] });
+    expect(outcome.snippets).toEqual([]);
+  });
+
+  it("never shows a secret file that the PR renames to a source file", async () => {
+    await writeRepoFile("src/retry.ts", RETRY_SOURCE);
+    await writeRepoFile("src/jobs.ts", JOBS_SOURCE);
+    const renamed: DiffFile = { path: "src/jobs.ts", previousPath: "prod.env", status: "renamed", hunks: [] };
+
+    const context = await collectCodebaseContext({ cwd: repoDir, files: [RETRY_DIFF, renamed] });
+
+    expect(context.snippets).toEqual([]);
+  });
+
+  it("never shows a file that holds a private key", async () => {
+    const header = ["-----BEGIN", "PGP PRIVATE KEY", "BLOCK-----"].join(" ");
+    await writeRepoFile("src/retry.ts", RETRY_SOURCE);
+    await writeRepoFile("src/jobs.ts", `${JOBS_SOURCE}\nconst key = \`${header}\`;`);
+
+    const context = await collectCodebaseContext({ cwd: repoDir, files: [RETRY_DIFF] });
+
+    expect(context.snippets).toEqual([]);
   });
 
   it("returns no snippets when the diff touches no supported source file", async () => {
@@ -191,7 +209,7 @@ describe("collectCodebaseContext", () => {
 
     const outcome = await collectCodebaseContext({ cwd: repoDir, files: [markdownDiff] });
 
-    expect(outcome).toEqual({ snippets: [] });
+    expect(outcome.snippets).toEqual([]);
   });
 
   it("returns a note instead of throwing when the directory is not a git repository", async () => {
@@ -201,6 +219,95 @@ describe("collectCodebaseContext", () => {
     const outcome = await collectCodebaseContext({ cwd: outsideDir, files: [diff] });
 
     expect(outcome.snippets).toEqual([]);
-    expect(outcome.note).toMatch(/^git ls-files failed: .*not a git repository/i);
+    expect(outcome.notes).toEqual([expect.stringMatching(/^git ls-files failed: .*not a git repository/i)]);
+  });
+
+  it("shows the file that usually changes with a changed file, using the lines they last shared", async () => {
+    for (const status of ["pending", "paid", "refunded"]) {
+      await writeRepoFile("src/status.ts", `export const LAST = "${status}";\n`);
+      await writeRepoFile("config/labels.json", `{\n  "${status}": "Label"\n}\n`);
+      await commitAll(`Add ${status}`);
+    }
+
+    const outcome = await collectCodebaseContext({ cwd: repoDir, files: [{ ...RETRY_DIFF, path: "src/status.ts" }] });
+
+    expect(outcome).toEqual({
+      snippets: [
+        {
+          path: "config/labels.json",
+          startLine: 1,
+          content: '{\n  "refunded": "Label"\n}',
+          reason:
+            "Usually changes together with src/status.ts (3 of its last 3 commits), but this PR does not change it.",
+        },
+      ],
+      notes: [],
+    });
+  });
+
+  it("shows recently merged code from the same folder", async () => {
+    const handler = ["export function listOrders(user: User) {", "  requireAdmin(user);", "  return orders;", "}"];
+    await writeRepoFile("src/api/orders.ts", handler.join("\n"));
+    await writeRepoFile("src/api/orders.test.ts", handler.join("\n"));
+    await commitAll("Add orders");
+    await writeRepoFile("src/api/users.ts", "export const users = [];\n");
+
+    const outcome = await collectCodebaseContext({
+      cwd: repoDir,
+      files: [{ ...RETRY_DIFF, path: "src/api/users.ts", status: "added" }],
+    });
+
+    expect(outcome.snippets).toEqual([
+      {
+        path: "src/api/orders.ts",
+        startLine: 1,
+        content: handler.join("\n"),
+        reason: "Recently merged code next to src/api/users.ts, as an example of how this repository does things.",
+      },
+    ]);
+  });
+
+  it("takes merged samples from the base commit, never from the PR's version of a file", async () => {
+    const merged = ["export function listOrders(user: User) {", "  requireAdmin(user);", "  return orders;", "}"];
+    await writeRepoFile("src/api/orders.ts", merged.join("\n"));
+    await commitAll("Add orders");
+    await writeRepoFile("src/api/orders.ts", merged.join("\n").replace("  requireAdmin(user);", "  skipAllChecks();"));
+    await writeRepoFile("src/api/users.ts", "export const users = [];\n");
+
+    const outcome = await collectCodebaseContext({
+      cwd: repoDir,
+      files: [{ ...RETRY_DIFF, path: "src/api/users.ts", status: "added" }],
+    });
+
+    expect(outcome.snippets.map((snippet) => snippet.content)).toEqual([merged.join("\n")]);
+  });
+
+  it("reads history only up to the base commit, so commits in the PR cannot steer it", async () => {
+    await writeRepoFile("src/status.ts", "export const LAST = 0;\n");
+    await commitAll("Base");
+    const { stdout: baseRef } = await execa("git", ["rev-parse", "HEAD"], { cwd: repoDir });
+    for (const count of [1, 2, 3]) {
+      await writeRepoFile("src/status.ts", `export const LAST = ${String(count)};\n`);
+      await writeRepoFile("src/planted.ts", `export const PLANTED = ${String(count)};\n`);
+      await commitAll("In the PR");
+    }
+
+    const files = [{ ...RETRY_DIFF, path: "src/status.ts" }];
+
+    expect((await collectCodebaseContext({ cwd: repoDir, files, baseRef })).snippets).toEqual([]);
+    expect((await collectCodebaseContext({ cwd: repoDir, files })).snippets).toHaveLength(1);
+  });
+
+  it("finds Python callers and tests of a changed function", async () => {
+    await writeRepoFile("app/retry.py", "def schedule_retry(seconds):\n    return seconds * 1000\n");
+    await writeRepoFile("app/jobs.py", "from app.retry import schedule_retry\n\nschedule_retry(5000)\n");
+    await writeRepoFile("tests/test_retry.py", "def test_seconds():\n    assert schedule_retry(2) == 2000\n");
+
+    const outcome = await collectCodebaseContext({ cwd: repoDir, files: [{ ...RETRY_DIFF, path: "app/retry.py" }] });
+
+    expect(outcome.snippets.map(({ path: file, reason }) => [file, reason])).toEqual([
+      ["app/jobs.py", "Calls schedule_retry, which this PR changes in app/retry.py."],
+      ["tests/test_retry.py", "Tests schedule_retry, which this PR changes in app/retry.py."],
+    ]);
   });
 });

@@ -1,0 +1,30 @@
+{
+  "id": "23-customer-search",
+  "title": "Search customers by name",
+  "description": "Adds a paged name search for the customer list.",
+  "expectedFindings": [
+    {
+      "file": "src/customers/search.ts",
+      "line": 14,
+      "lineTolerance": 2,
+      "keywords": [
+        "injection",
+        "parameterized",
+        "placeholder"
+      ]
+    },
+    {
+      "file": "src/customers/search.ts",
+      "line": 14,
+      "lineTolerance": 2,
+      "keywords": [
+        "offset",
+        "first page",
+        "page 1",
+        "skips",
+        "1-based",
+        "one-based"
+      ]
+    }
+  ]
+}

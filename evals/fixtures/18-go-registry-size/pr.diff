@@ -1,0 +1,12 @@
+diff --git a/internal/session/registry.go b/internal/session/registry.go
+index 21bc3a9..7b743e4 100644
+--- a/internal/session/registry.go
++++ b/internal/session/registry.go
+@@ -23,5 +23,7 @@ func (r *Registry) Touch(id string, now time.Time) {
+ }
+ 
+ func (r *Registry) Size() int {
++	r.mu.Lock()
++	defer r.mu.Unlock()
+ 	return len(r.sessions)
+ }

@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { encode } from "gpt-tokenizer";
 import { describe, expect, it } from "vitest";
 import { CONVENTION_FILE_PATHS, selectConventions, TRUNCATION_MARKER } from "./conventions.js";
@@ -53,8 +53,8 @@ describe("selectConventions", () => {
     expect(selected.map((convention) => convention.path)).toEqual(["eslint.config.mjs"]);
   });
 
-  it("never selects more content tokens than the total budget", () => {
-    fc.assert(
+  it("never selects more content tokens than the total budget", async () => {
+    await fc.assert(
       fc.property(
         fc.array(
           fc.record({

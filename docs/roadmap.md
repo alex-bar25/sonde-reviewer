@@ -9,9 +9,9 @@ V1 includes items 1 through 22, built in order so each step produces working, te
 5. [x] Specialized agents and path routing
 6. [x] Security: Semgrep and gitleaks integration
 7. [x] Repo convention extraction: lint/format configs, `AGENTS.md`/`CLAUDE.md`, and past maintainer review comments (the recent merged code sample moved to step 8, where it can reuse the context graph)
-8. [ ] Codebase context graph: symbols, imports, callers/callees, retrieval beyond the diff (callers of changed symbols, definitions of called functions, relative imports, and related tests in TS/TSX/JS done; co-change history, more languages, and a recent merged code sample remaining)
-9. [ ] Rendering: summary comment, severity badges, snapshot tests
-10. [ ] Suggestion blocks and paste-ready prompts
+8. [x] Codebase context graph: symbols, imports, callers/callees, related tests, co-change history, and recent merged code samples, for TypeScript, JavaScript, and seven more languages
+9. [x] Rendering: review summary, severity badges, snapshot tests, and no repeated comments on later pushes
+10. [x] Suggestion blocks and paste-ready prompts
 11. [ ] YAML config and `sonde init`
 12. [ ] PR commands: `/sonde describe` and `/sonde ask` with commenter permission checks
 13. [ ] Review conversations: reply to any Sonde comment and discuss it in the thread; Sonde explains, concedes, or defends the finding using the code and the thread so far
@@ -30,11 +30,11 @@ V1 includes items 1 through 22, built in order so each step produces working, te
 
 Known gaps found after step 6. Each names the step that should close it.
 
-- [ ] Re-running on `synchronize` posts duplicate inline comments. Update or skip prior comments (step 9 for the Action, step 14 for the App).
-- [ ] Agent findings are merged by `file:line`, so two different bugs on one line collapse into one. Merge by location and title or category (step 9).
-- [ ] Static tool notes and agent failures only reach the Action log. Show them in the summary comment (step 9).
+- [ ] The GitHub App must also skip problems that earlier Sonde comments cover, as the Action does (step 14).
+- [ ] A file that crashes the WASM parser turns codebase context off for the whole process. The App runs for a long time, so it must parse in a worker it can restart (step 14).
+- [ ] GitHub refuses to return a diff over 300 files or 20,000 lines, and Sonde sets no token budget for the diff, so a very large PR fails or costs a lot. Read files through `pulls.listFiles` and cap what each agent sees (step 15).
+- [ ] When every agent or the judge fails, a leaked key that gitleaks already confirmed is not posted. A finding without a judge verdict counts as 0, so it is dropped silently (step 15).
 - [ ] The Action does not install Semgrep, and GitHub-hosted runners do not ship it, so it reports `unavailable`. Add pinned setup or document it (step 22 at the latest).
 - [ ] `sonde eval` drops agent failures, so a failing agent silently lowers recall. Report failures per case (step 20).
 - [ ] `sonde eval` scores only findings that pass the threshold. Add precision and recall per threshold for calibration (step 20).
-- [ ] The eval set is saturated: fixtures 01 to 10 all pass on both `claude-haiku-5-5` and `claude-opus-5-5`, so it cannot show whether a prompt change helps. Add harder fixtures, including near-miss clean cases (step 20).
 - [ ] LLM requests set no timeout of their own, so they rely on Node `fetch` defaults (300 s for headers and for the body) and 2 retries. One stalled call can hold a review for about 15 minutes. Add an explicit request timeout (step 15).

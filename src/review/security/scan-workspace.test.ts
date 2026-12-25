@@ -46,7 +46,7 @@ describe("createScanWorkspace", () => {
   it("writes changed files under their own path with their real line numbers", async () => {
     const { contentDir } = await stage({ files: [diffFile("src/a.ts", [added(3, "three"), added(5, "five")])] });
 
-    expect((await readAll(contentDir)).get(path.join("src", "a.ts"))).toBe("\n\nthree\n\nfive");
+    expect((await readAll(contentDir)).get(path.join("src", "a.ts"))).toBe("\n\nthree\n\nfive\n");
   });
 
   it("includes every other text that reaches a prompt", async () => {
@@ -73,6 +73,20 @@ describe("createScanWorkspace", () => {
     }
   });
 
+  it("also stages every text under a neutral name and far from the start, so gitleaks cannot skip it", async () => {
+    const { contentDir } = await stage({
+      description: "BZh looks like a bzip2 archive",
+      files: [diffFile("node_modules/x.ts", [added(1, "%PDF-1.7 looks like a PDF")])],
+    });
+
+    const neutral = [...(await readAll(contentDir))].filter(([file]) => /^sonde-[^/\\]+[/\\]text-\d+\.txt$/.test(file));
+    expect(neutral.map(([, text]) => text.trim()).toSorted()).toEqual([
+      "%PDF-1.7 looks like a PDF",
+      "BZh looks like a bzip2 archive",
+    ]);
+    expect(neutral.every(([, text]) => text.startsWith("\n".repeat(8192)))).toBe(true);
+  });
+
   it("never writes outside the workspace or lets the PR supply an ignore file, but still scans both", async () => {
     const { root, contentDir } = await stage({
       files: [
@@ -95,8 +109,8 @@ describe("createScanWorkspace", () => {
     });
 
     const staged = await readAll(contentDir);
-    expect([...staged.values()]).toContain("unwritable content");
-    expect(staged.get(path.join("src", "b.ts"))).toBe("other");
+    expect([...staged.values()]).toContain("unwritable content\n");
+    expect(staged.get(path.join("src", "b.ts"))).toBe("other\n");
   });
 
   it.each([
@@ -113,7 +127,7 @@ describe("createScanWorkspace", () => {
       { config: "[[allowlists]]\ndescription = 'not src/a.ts'\npaths = ['docs/']\n" },
     );
 
-    expect((await readAll(contentDir)).get(path.join("src", "a.ts"))).toBe("content");
+    expect((await readAll(contentDir)).get(path.join("src", "a.ts"))).toBe("content\n");
     expect(originalPaths.size).toBe(0);
   });
 

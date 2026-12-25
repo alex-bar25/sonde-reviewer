@@ -9,6 +9,27 @@ describe("createSecretRedactor", () => {
     );
   });
 
+  it("redacts each line of key material on its own, but never code that a fake key is wrapped around", () => {
+    const redact = createSecretRedactor([
+      "-----BEGIN KEY-----\n  fakeKeyBody1fakeKeyBody1\r\nfakeKeyBody2/+fakeKey==\nrunShell(input);\n-----END KEY-----",
+    ]);
+
+    expect(redact("+  fakeKeyBody1fakeKeyBody1")).toBe("+  [REDACTED]");
+    expect(redact("fakeKeyBody2/+fakeKey==")).toBe("[REDACTED]");
+    expect(redact("  runShell(input);")).toBe("  runShell(input);");
+  });
+
+  it("redacts key material that is quoted and joined in code", () => {
+    const keyLine = "fakeKeyBody".repeat(5);
+    const lastLine = "shortLastKeyLine==";
+    const redact = createSecretRedactor([
+      `-----BEGIN KEY-----\\n" +\n  "${keyLine}\\n" +\n  "${lastLine}\\n" +\n  "-----END KEY-----`,
+    ]);
+
+    expect(redact(`+  "${keyLine}\\n" +`)).toBe('+  "[REDACTED]\\n" +');
+    expect(redact(`+  "${lastLine}\\n" +`)).toBe('+  "[REDACTED]\\n" +');
+  });
+
   it("ignores empty strings and leaves clean text untouched", () => {
     expect(createSecretRedactor(["", "missing"])("clean text")).toBe("clean text");
   });

@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { encode } from "gpt-tokenizer";
 import { describe, expect, it } from "vitest";
 import type { PastReviewComment } from "../../core/types.js";
@@ -74,8 +74,8 @@ describe("selectReviewExamples", () => {
     expect(examples.map((example) => example.comment)).toEqual(["First.", "Second."]);
   });
 
-  it("never selects more tokens than the budget", () => {
-    fc.assert(
+  it("never selects more tokens than the budget", async () => {
+    await fc.assert(
       fc.property(
         fc.array(
           fc.record({

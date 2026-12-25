@@ -1,4 +1,5 @@
 import { SEVERITY_RANK, type ScoredFinding } from "../../core/types.js";
+import { isAlreadyReported, type PreviousFinding } from "../previous-findings.js";
 import type { ScoringSignals } from "./scorer.js";
 
 function clamp(value: number, min: number, max: number): number {
@@ -56,17 +57,28 @@ function compareFindings(left: ScoredFinding, right: ScoredFinding): number {
   return compareStrings(left.body, right.body);
 }
 
-interface FilterFindingsOptions {
+interface SelectionOptions {
   readonly minConfidence: number;
   readonly maxComments: number;
+  readonly previousFindings?: readonly PreviousFinding[] | undefined;
 }
 
-export function filterAndCapFindings(
-  findings: readonly ScoredFinding[],
-  options: FilterFindingsOptions,
-): ScoredFinding[] {
-  return findings
-    .filter((finding) => finding.confidence >= options.minConfidence)
-    .toSorted(compareFindings)
-    .slice(0, options.maxComments);
+interface FindingSelection<T extends ScoredFinding> {
+  readonly selected: readonly T[];
+  readonly overLimit: readonly T[];
+  readonly repeated: readonly T[];
+}
+
+export function selectFindings<T extends ScoredFinding>(
+  findings: readonly T[],
+  options: SelectionOptions,
+): FindingSelection<T> {
+  const confident = findings.filter((finding) => finding.confidence >= options.minConfidence).toSorted(compareFindings);
+  const previousFindings = options.previousFindings ?? [];
+  const fresh = confident.filter((finding) => !isAlreadyReported(finding, previousFindings));
+  return {
+    selected: fresh.slice(0, options.maxComments),
+    overLimit: fresh.slice(options.maxComments),
+    repeated: confident.filter((finding) => isAlreadyReported(finding, previousFindings)),
+  };
 }

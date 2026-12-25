@@ -25,9 +25,9 @@ export function readActionInputs(): ActionInputs {
   const provider = core.getInput("provider", { required: true });
   const model = core.getInput("model", { required: true });
   const apiKey = core.getInput("api-key", { required: true });
-  const baseUrl = core.getInput("base-url").trim();
-  const minConfidence = core.getInput("min-confidence").trim();
-  const maxComments = core.getInput("max-comments").trim();
+  const baseUrl = core.getInput("base-url");
+  const minConfidence = core.getInput("min-confidence");
+  const maxComments = core.getInput("max-comments");
 
   core.setSecret(githubToken);
   core.setSecret(apiKey);

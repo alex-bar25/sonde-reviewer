@@ -1,0 +1,35 @@
+diff --git a/src/handlers/projects/visibility.ts b/src/handlers/projects/visibility.ts
+new file mode 100644
+index 0000000..237a344
+--- /dev/null
++++ b/src/handlers/projects/visibility.ts
+@@ -0,0 +1,16 @@
++import type { HandlerContext } from "../../lib/http";
++import { requireProjectRole } from "../../lib/permissions";
++import { projects } from "../../lib/projects";
++
++const badRequest = () => Response.json({ error: "Visibility must be public or private" }, { status: 400 });
++
++export const setVisibility = ({
++  user,
++  params: { projectId = "" },
++  body: { visibility },
++}: HandlerContext): Promise<Response> =>
++  requireProjectRole(user, projectId, "admin").then(async () =>
++    visibility === "public" || visibility === "private"
++      ? Response.json(await projects.update(projectId, { visibility }))
++      : badRequest(),
++  );
+diff --git a/src/routes.ts b/src/routes.ts
+index 9158890..e885a52 100644
+--- a/src/routes.ts
++++ b/src/routes.ts
+@@ -1,6 +1,8 @@
+ import { archiveProject } from "./handlers/projects/archive";
+ import { renameProject } from "./handlers/projects/rename";
++import { setVisibility } from "./handlers/projects/visibility";
+ import { router } from "./lib/http";
+ 
+ router.post("/projects/:projectId/archive", archiveProject);
+ router.put("/projects/:projectId/name", renameProject);
++router.put("/projects/:projectId/visibility", setVisibility);

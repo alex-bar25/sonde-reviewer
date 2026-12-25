@@ -1,0 +1,12 @@
+{
+  "typescript": "@vscode/tree-sitter-wasm/wasm/tree-sitter-typescript.wasm",
+  "tsx": "@vscode/tree-sitter-wasm/wasm/tree-sitter-tsx.wasm",
+  "javascript": "@vscode/tree-sitter-wasm/wasm/tree-sitter-javascript.wasm",
+  "python": "@vscode/tree-sitter-wasm/wasm/tree-sitter-python.wasm",
+  "go": "@vscode/tree-sitter-wasm/wasm/tree-sitter-go.wasm",
+  "java": "@vscode/tree-sitter-wasm/wasm/tree-sitter-java.wasm",
+  "ruby": "@vscode/tree-sitter-wasm/wasm/tree-sitter-ruby.wasm",
+  "rust": "@vscode/tree-sitter-wasm/wasm/tree-sitter-rust.wasm",
+  "php": "@vscode/tree-sitter-wasm/wasm/tree-sitter-php.wasm",
+  "csharp": "@vscode/tree-sitter-wasm/wasm/tree-sitter-c-sharp.wasm"
+}

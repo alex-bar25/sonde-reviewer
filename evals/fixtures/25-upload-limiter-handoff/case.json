@@ -1,0 +1,6 @@
+{
+  "id": "25-upload-limiter-handoff",
+  "title": "Limit concurrent uploads to storage",
+  "description": "The storage API rejects a fifth parallel upload with a 429, so all uploads in a process now share a limiter that runs at most four at a time.",
+  "expectedFindings": []
+}

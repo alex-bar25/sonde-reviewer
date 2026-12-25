@@ -1,0 +1,6 @@
+{
+  "placed": "orders.placed.v1",
+  "paid": "orders.paid.v1",
+  "shipped": "orders.shipped.v1",
+  "delivered": "orders.delivered.v1"
+}

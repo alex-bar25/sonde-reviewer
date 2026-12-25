@@ -1,5 +1,6 @@
 import type { CodeSnippet } from "../../core/types.js";
 import {
+  blockAround,
   describeCalledSymbol,
   linesAround,
   selectCallSiteSnippets,
@@ -10,11 +11,21 @@ import {
 } from "./call-sites.js";
 import type { ChangedSymbol } from "./changed-symbols.js";
 import { isTestFile } from "./source-files.js";
+import type { LineRange } from "./symbols.js";
 
 const DEFAULT_CALLER_BUDGET: CallSiteBudget = { maxPerSymbol: 3, maxTotalTokens: 3000 };
 
+function shownRange(site: CallSite): LineRange {
+  const nearby = linesAround(site);
+  const caller = blockAround(site, site.file.symbols.definitions) ?? nearby;
+  return {
+    startLine: Math.min(caller.startLine, nearby.startLine),
+    endLine: Math.max(caller.endLine, nearby.endLine),
+  };
+}
+
 function callerSnippet(site: CallSite, symbol: ChangedSymbol): CodeSnippet {
-  const range = linesAround(site);
+  const range = shownRange(site);
   return {
     path: site.file.path,
     startLine: range.startLine,

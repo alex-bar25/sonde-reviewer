@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const severitySchema = z.enum(["critical", "high", "medium", "low"]);
+export const severitySchema = z.enum(["critical", "high", "medium", "low"]);
 export type Severity = z.infer<typeof severitySchema>;
 
 export const SEVERITY_RANK: Readonly<Record<Severity, number>> = {
@@ -10,18 +10,41 @@ export const SEVERITY_RANK: Readonly<Record<Severity, number>> = {
   low: 1,
 };
 
+export const categorySchema = z.enum([
+  "secret",
+  "security",
+  "logic",
+  "concurrency",
+  "error-handling",
+  "performance",
+  "accessibility",
+]);
+export type Category = z.infer<typeof categorySchema>;
+
 export const findingSchema = z.object({
   file: z.string().min(1),
   line: z.number().int().positive(),
+  endLine: z.number().int().positive().nullable(),
   severity: severitySchema,
+  category: categorySchema,
   title: z.string().min(1),
   body: z.string().min(1),
+  suggestion: z.string().nullable(),
 });
 export type Finding = z.infer<typeof findingSchema>;
 
 export interface ScoredFinding extends Finding {
   readonly confidence: number;
   readonly judgeReason: string;
+}
+
+export interface SuggestedFix {
+  readonly original: string;
+  readonly replacement: string;
+}
+
+export interface ReviewedFinding extends Omit<ScoredFinding, "suggestion"> {
+  readonly fix: SuggestedFix | null;
 }
 
 export interface DiffLine {
