@@ -1,6 +1,7 @@
 import { collectDiffRightLines } from "../../core/diff.js";
 import type { CodeSnippet, DiffFile } from "../../core/types.js";
 import { encodeText } from "../tokens.js";
+import { sliceLines } from "./call-sites.js";
 import type { SourceFile } from "./source-files.js";
 import type { ResolvedImport } from "./imports.js";
 import type { FileSymbols, SymbolDefinition } from "./symbols.js";
@@ -75,10 +76,7 @@ function definitionSnippet(located: LocatedDefinition, called: CalledName, maxLi
   const { file, definition } = located;
   const definitionLines = definition.endLine - definition.startLine + 1;
   const shownLines = Math.min(definitionLines, maxLines);
-  const content = file.source
-    .split("\n")
-    .slice(definition.startLine - 1, definition.startLine - 1 + shownLines)
-    .join("\n");
+  const content = sliceLines(file, { startLine: definition.startLine, endLine: definition.startLine + shownLines - 1 });
   const suffix = shownLines < definitionLines ? ` (first ${String(shownLines)} lines)` : "";
   return {
     path: file.path,

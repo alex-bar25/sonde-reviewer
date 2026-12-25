@@ -1,6 +1,7 @@
 import path from "node:path";
 import type { CodeSnippet } from "../../core/types.js";
 import { encodeText } from "../tokens.js";
+import { sliceLines } from "./call-sites.js";
 import type { Commit } from "./history.js";
 import { shareLanguage } from "./languages.js";
 import { isTestFile, type SourceFile } from "./source-files.js";
@@ -55,10 +56,7 @@ export function selectMergedSampleSnippets(
     if (definition === undefined || shown.some((snippet) => snippet.path === file.path)) {
       continue;
     }
-    const content = file.source
-      .split("\n")
-      .slice(definition.startLine - 1, definition.endLine)
-      .join("\n");
+    const content = sliceLines(file, definition);
     const tokens = encodeText(content).length;
     if (tokens > remainingTokens) {
       continue;
