@@ -13,6 +13,7 @@ import type { GitleaksRules } from "../review/security/scan-workspace.js";
 import { CONVENTION_FILE_PATHS, selectConventions } from "../review/style/conventions.js";
 import { selectReviewExamples } from "../review/style/review-examples.js";
 import { installGitleaks } from "./gitleaks.js";
+import { fetchBaseHistory } from "./history.js";
 import { readActionInputs } from "./inputs.js";
 
 const pullRequestPayloadSchema = z.object({
@@ -35,10 +36,12 @@ async function buildReviewInput(
   files: readonly DiffFile[],
   signal: AbortSignal | undefined,
 ): Promise<ReviewInput> {
+  const cwd = process.cwd();
+  const historyNote = await fetchBaseHistory(cwd, context.baseSha);
   const [conventionFiles, pastComments, codebase] = await Promise.all([
     githubClient.fetchBaseFiles(context, CONVENTION_FILE_PATHS, signal),
     githubClient.fetchPastReviewComments(context, signal),
-    collectCodebaseContext({ cwd: process.cwd(), files, signal }),
+    collectCodebaseContext({ cwd, files, baseRef: context.baseSha, signal }),
   ]);
   const conventions = selectConventions(conventionFiles);
   const reviewExamples = selectReviewExamples(pastComments);
@@ -47,8 +50,10 @@ async function buildReviewInput(
     core.info(`Using repo conventions from: ${conventions.map((convention) => convention.path).join(", ")}`);
   }
   core.info(`Using ${String(reviewExamples.length)} past maintainer review comment(s) as examples.`);
-  if (codebase.note !== undefined) {
-    core.info(`Codebase context: ${codebase.note}`);
+  for (const note of [historyNote, ...codebase.notes]) {
+    if (note !== undefined) {
+      core.info(`Codebase context: ${note}`);
+    }
   }
   core.info(`Found ${String(codebase.snippets.length)} codebase snippet(s) outside the diff.`);
 

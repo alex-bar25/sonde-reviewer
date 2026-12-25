@@ -5,12 +5,8 @@ import { build } from "esbuild";
 
 const require = createRequire(import.meta.url);
 
-const WASM_FILES = [
-  "web-tree-sitter/web-tree-sitter.wasm",
-  "@vscode/tree-sitter-wasm/wasm/tree-sitter-typescript.wasm",
-  "@vscode/tree-sitter-wasm/wasm/tree-sitter-tsx.wasm",
-  "@vscode/tree-sitter-wasm/wasm/tree-sitter-javascript.wasm",
-];
+const GRAMMAR_FILES = require("../src/review/context/grammar-files.json");
+const WASM_FILES = ["web-tree-sitter/web-tree-sitter.wasm", ...Object.values(GRAMMAR_FILES)];
 
 const esmRequireBanner =
   'import { createRequire as __sondeCreateRequire } from "node:module"; const require = __sondeCreateRequire(import.meta.url);';

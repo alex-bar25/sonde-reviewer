@@ -4,7 +4,8 @@ import path from "node:path";
 import picomatch from "picomatch";
 import { isSecretFile } from "../secret-files.js";
 import { resolveImports, type ResolvedImport } from "./imports.js";
-import { isSupportedSourceFile, type FileSymbols, type SymbolExtractor } from "./symbols.js";
+import { grammarFor } from "./languages.js";
+import { type FileSymbols, type SymbolExtractor } from "./symbols.js";
 
 export interface SourceFile {
   readonly path: string;
@@ -14,12 +15,19 @@ export interface SourceFile {
 }
 
 const MAX_SOURCE_BYTES = 256 * 1024;
-const TEST_FILE_PATTERNS = ["**/*.{test,spec}.*", "**/{test,tests,__tests__}/**"];
+const TEST_FILE_PATTERNS = [
+  "**/*.{test,spec}.*",
+  "**/{test,tests,__tests__,spec}/**",
+  "**/test_*.py",
+  "**/*_test.{py,go,rb}",
+  "**/*_spec.rb",
+  "**/*{Test,Tests}.{java,php,cs}",
+];
 
 export const isTestFile = picomatch(TEST_FILE_PATTERNS, { dot: true });
 
 export function isContextCandidate(filePath: string): boolean {
-  return isSupportedSourceFile(filePath) && !isSecretFile(filePath);
+  return grammarFor(filePath) !== undefined && !isSecretFile(filePath);
 }
 
 async function openWithoutFollowingLinks(absolutePath: string): Promise<FileHandle | undefined> {

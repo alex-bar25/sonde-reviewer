@@ -64,8 +64,8 @@ async function collectFixtureContext(
     files: fixture.files,
     signal,
   });
-  if (outcome.note !== undefined) {
-    throw new ConfigError(`Codebase context for eval fixture ${fixture.id} is incomplete: ${outcome.note}`);
+  if (outcome.notes.length > 0) {
+    throw new ConfigError(`Codebase context for eval fixture ${fixture.id} is incomplete: ${outcome.notes.join(" ")}`);
   }
   return outcome.snippets;
 }

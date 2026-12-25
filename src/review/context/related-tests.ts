@@ -15,11 +15,17 @@ import type { LineRange } from "./symbols.js";
 
 const RELATED_TEST_BUDGET: CallSiteBudget = { maxPerSymbol: 2, maxTotalTokens: 1500 };
 const MAX_TEST_CASE_LINES = 40;
+const TEST_NAME_AFFIXES = /^test_|_(test|spec)$|Tests?$/g;
 
 function coversFile(testFile: SourceFile, changedPath: string): boolean {
   const importsChangedFile = [...testFile.imports.values()].some((imported) => imported.path === changedPath);
   const changedName = path.posix.parse(changedPath).name;
-  return importsChangedFile || path.posix.basename(testFile.path).startsWith(`${changedName}.`);
+  const testName = path.posix.parse(testFile.path).name;
+  return (
+    importsChangedFile ||
+    testName.startsWith(`${changedName}.`) ||
+    testName.replace(TEST_NAME_AFFIXES, "") === changedName
+  );
 }
 
 function lineCount(range: LineRange): number {
