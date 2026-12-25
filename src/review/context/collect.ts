@@ -26,6 +26,7 @@ interface CodebaseContextOutcome {
 }
 
 const MAX_REPO_FILES = 5000;
+const PEM_HEADER = "-----BEGIN ";
 
 interface ChangedCode {
   readonly changedSymbols: readonly ChangedSymbol[];
@@ -89,8 +90,9 @@ async function collectCoChangeSnippets(view: RepoView, history: RepoHistory): Pr
   const { cwd, signal, repoPaths } = view;
   const blamed = await Promise.all(
     findCoChangedFiles({ ...history, repoPaths }).map(async (file) => {
-      const isReadable = (await readRegularFile(cwd, file.path)) !== undefined;
-      return { file, lines: isReadable ? await blameFile({ cwd, ref: history.ref, signal }, file.path) : [] };
+      const source = await readRegularFile(cwd, file.path);
+      const isSafe = source !== undefined && !source.includes(PEM_HEADER);
+      return { file, lines: isSafe ? await blameFile({ cwd, ref: history.ref, signal }, file.path) : [] };
     }),
   );
   return selectCoChangeSnippets(blamed);

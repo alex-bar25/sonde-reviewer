@@ -2,6 +2,7 @@ import picomatch from "picomatch";
 import type { CodeSnippet } from "../../core/types.js";
 import { encodeText } from "../tokens.js";
 import type { BlamedLine, Commit } from "./history.js";
+import { grammarFor } from "./languages.js";
 import type { LineRange } from "./symbols.js";
 
 export interface CoChangedFile {
@@ -27,15 +28,14 @@ const MAX_SNIPPET_LINES = 30;
 const CONTEXT_RADIUS = 3;
 const MAX_TOTAL_TOKENS = 1200;
 
-const isGeneratedOrProse = picomatch(
-  [
-    "**/*.{lock,md,txt,svg,map,snap}",
-    "**/*.min.{js,css}",
-    "**/{package-lock,npm-shrinkwrap}.json",
-    "**/pnpm-lock.yaml",
-  ],
-  { dot: true, nocase: true },
+const isDataFile = picomatch(
+  ["**/*.{json,jsonc,yml,yaml,toml,sql,prisma,graphql,gql,proto,css,scss,html,vue,svelte,kt,swift,ex,sh}"],
+  { dot: true, nocase: true, ignore: ["**/{package-lock,npm-shrinkwrap,composer.lock}.json", "**/pnpm-lock.yaml"] },
 );
+
+function canCoChange(filePath: string): boolean {
+  return grammarFor(filePath) !== undefined || isDataFile(filePath);
+}
 
 function commitsByPath(commits: readonly Commit[]): Map<string, Set<string>> {
   const byPath = new Map<string, Set<string>>();
@@ -57,7 +57,7 @@ export function findCoChangedFiles(search: CoChangeSearch): CoChangedFile[] {
   for (const changedPath of search.changedPaths) {
     const changedCommits = byPath.get(changedPath) ?? new Set<string>();
     for (const [otherPath, otherCommits] of byPath) {
-      if (search.changedPaths.has(otherPath) || !search.repoPaths.has(otherPath) || isGeneratedOrProse(otherPath)) {
+      if (search.changedPaths.has(otherPath) || !search.repoPaths.has(otherPath) || !canCoChange(otherPath)) {
         continue;
       }
       const sharedCommits = [...changedCommits].filter((sha) => otherCommits.has(sha));

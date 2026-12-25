@@ -10,17 +10,22 @@ const judgeVerdictSchema = z.object({
   index: z.number().int().min(0),
   score: z.number(),
   reason: z.string().trim().min(1),
+  suggestionIsCorrect: z.boolean(),
 });
+
+type JudgeVerdict = z.infer<typeof judgeVerdictSchema>;
 
 const judgeResponseSchema = z.object({
   verdicts: z.array(judgeVerdictSchema),
 });
 
 function formatCandidateFindings(candidates: readonly CandidateFinding[]): string {
-  const entries = candidates.map(
-    ({ finding }, index) =>
-      `[${String(index)}] ${finding.file}:L${String(finding.line)} (${finding.severity}) ${finding.title}\n${finding.body}`,
-  );
+  const entries = candidates.map(({ finding }, index) => {
+    const lastLine = finding.endLine !== null ? `-L${String(finding.endLine)}` : "";
+    const location = `${finding.file}:L${String(finding.line)}${lastLine}`;
+    const suggestion = finding.suggestion !== null ? `\nSuggested replacement:\n${finding.suggestion}` : "";
+    return `[${String(index)}] ${location} (${finding.severity}) ${finding.title}\n${finding.body}${suggestion}`;
+  });
   return wrapPromptTag("candidate_findings", entries.join("\n\n"));
 }
 
@@ -47,10 +52,10 @@ export function createJudgeScorer(options: JudgeScorerOptions): Scorer {
         input.signal,
       );
 
-      const verdictsByIndex = new Map<number, { score: number; reason: string }>();
+      const verdictsByIndex = new Map<number, JudgeVerdict>();
       for (const verdict of response.value.verdicts) {
         if (verdict.index < input.candidates.length && !verdictsByIndex.has(verdict.index)) {
-          verdictsByIndex.set(verdict.index, { score: verdict.score, reason: verdict.reason });
+          verdictsByIndex.set(verdict.index, verdict);
         }
       }
 
@@ -61,6 +66,7 @@ export function createJudgeScorer(options: JudgeScorerOptions): Scorer {
         const judgeReason = verdict?.reason ?? "Not corroborated by judge";
         return {
           ...finding,
+          suggestion: verdict?.suggestionIsCorrect === true ? finding.suggestion : null,
           confidence: computeConfidence(rawScore, {
             ...signals,
             anchoredToChangedLine: addedLinesByFile.get(finding.file)?.has(finding.line) ?? false,

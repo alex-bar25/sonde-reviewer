@@ -12,6 +12,22 @@ function collectFileRightLines(file: DiffFile, addedOnly: boolean): Set<number> 
   return lines;
 }
 
+export function readRightLines(
+  files: readonly DiffFile[],
+  path: string,
+  startLine: number,
+  endLine: number,
+): string[] | undefined {
+  const hunks = files.find((file) => file.path === path && file.status !== "deleted")?.hunks ?? [];
+  for (const hunk of hunks) {
+    const lines = hunk.lines.filter(({ newLine }) => newLine !== null && newLine >= startLine && newLine <= endLine);
+    if (lines.length > 0 && lines.length === endLine - startLine + 1) {
+      return lines.map((line) => line.content);
+    }
+  }
+  return undefined;
+}
+
 export function collectDiffRightLines(
   files: readonly DiffFile[],
   options?: { readonly addedOnly?: boolean },

@@ -40,6 +40,9 @@ describe("loadEvalFixtures", () => {
             file: expected.file,
             line: expected.line,
             severity: "high",
+            category: "logic",
+            endLine: null,
+            suggestion: null,
             title: "Fixture check",
             body: "Verifies expected line exists in diff.",
           },
@@ -82,6 +85,9 @@ describe("runEvalSuite", () => {
               file: "src/db/users.ts",
               line: 4,
               severity: "critical",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
               title: "SQL injection via template string",
               body: "Use parameterized queries instead of interpolating email.",
             },
@@ -89,6 +95,9 @@ describe("runEvalSuite", () => {
               file: "src/db/users.ts",
               line: 5,
               severity: "low",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
               title: "Weak nit",
               body: "Refuted by judge.",
             },
@@ -96,6 +105,9 @@ describe("runEvalSuite", () => {
               file: "src/db/users.ts",
               line: 999,
               severity: "low",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
               title: "Hallucinated out-of-diff line",
               body: "Dropped before judging.",
             },
@@ -129,8 +141,8 @@ describe("runEvalSuite", () => {
         kind: "output",
         value: {
           verdicts: [
-            { index: 0, score: 95, reason: "Confirmed SQL injection." },
-            { index: 1, score: 30, reason: "False positive nit." },
+            { index: 0, score: 95, reason: "Confirmed SQL injection.", suggestionIsCorrect: false },
+            { index: 1, score: 30, reason: "False positive nit.", suggestionIsCorrect: false },
           ],
         },
         inputTokens: 120,
@@ -172,6 +184,9 @@ describe("runEvalSuite", () => {
               file: "src/retry.ts",
               line: 2,
               severity: "high",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
               title: "Callers still pass milliseconds",
               body: "retrySync passes 30000, now read as seconds.",
             },
@@ -180,7 +195,10 @@ describe("runEvalSuite", () => {
       },
     ]);
     const judgeProvider = new FakeLlmProvider([
-      { kind: "output", value: { verdicts: [{ index: 0, score: 90, reason: "Caller confirms it." }] } },
+      {
+        kind: "output",
+        value: { verdicts: [{ index: 0, score: 90, reason: "Caller confirms it.", suggestionIsCorrect: false }] },
+      },
     ]);
 
     await runEvalSuite({

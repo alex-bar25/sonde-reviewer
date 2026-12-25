@@ -38,6 +38,9 @@ const FIRST_FINDING: Finding = {
   file: "src/users.ts",
   line: 2,
   severity: "critical",
+  category: "logic",
+  endLine: null,
+  suggestion: null,
   title: "SQL injection",
   body: "Use parameterized query.",
 };
@@ -46,6 +49,9 @@ const SECOND_FINDING: Finding = {
   file: "src/users.ts",
   line: 1,
   severity: "low",
+  category: "logic",
+  endLine: null,
+  suggestion: null,
   title: "Context line nit",
   body: "Rename function.",
 };
@@ -57,8 +63,8 @@ describe("createJudgeScorer", () => {
         kind: "output",
         value: {
           verdicts: [
-            { index: 0, score: 85, reason: "Direct interpolation into SQL query." },
-            { index: 1, score: 40, reason: "Style nit on untouched signature." },
+            { index: 0, score: 85, reason: "Direct interpolation into SQL query.", suggestionIsCorrect: false },
+            { index: 1, score: 40, reason: "Style nit on untouched signature.", suggestionIsCorrect: false },
           ],
         },
         inputTokens: 180,
@@ -114,8 +120,8 @@ describe("createJudgeScorer", () => {
         kind: "output",
         value: {
           verdicts: [
-            { index: 0, score: 90, reason: "Confirmed." },
-            { index: 99, score: 100, reason: "Invalid index." },
+            { index: 0, score: 90, reason: "Confirmed.", suggestionIsCorrect: false },
+            { index: 99, score: 100, reason: "Invalid index.", suggestionIsCorrect: false },
           ],
         },
       },

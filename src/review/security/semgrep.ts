@@ -45,9 +45,12 @@ export function parseSemgrepOutput(rawJson: string, cwd?: string): StaticFinding
     finding: {
       file: normalizeToolPath(item.path, cwd),
       line: item.start.line,
+      endLine: null,
+      category: "security",
       severity: mapSemgrepSeverity(item.extra.severity),
       title: `Semgrep: ${item.check_id}`,
       body: item.extra.message.trim(),
+      suggestion: null,
     },
   }));
 }

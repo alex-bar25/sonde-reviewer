@@ -94,11 +94,7 @@ export async function runEvalSuite(input: RunEvalSuiteInput): Promise<EvalReport
     });
 
     const anchored = anchorFindings(fixture.files, result.findings);
-    const actualFindings = anchored.map((comment) => ({
-      file: comment.path,
-      line: comment.line,
-      body: comment.body,
-    }));
+    const actualFindings = anchored.map(({ finding }) => finding);
 
     cases.push({
       id: fixture.id,

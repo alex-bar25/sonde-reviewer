@@ -24,6 +24,12 @@ export class ProviderError extends SondeError {
   }
 }
 
+export class SecretScanError extends SondeError {
+  constructor(message: string, options?: ErrorOptions) {
+    super("SECRET_SCAN_ERROR", message, options);
+  }
+}
+
 export class GitHubError extends SondeError {
   readonly status: number | undefined;
 

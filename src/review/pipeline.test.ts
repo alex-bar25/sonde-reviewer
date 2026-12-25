@@ -51,6 +51,9 @@ describe("reviewPullRequest", () => {
               file: "src/users.ts",
               line: 2,
               severity: "high",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
               title: "Unsanitized SQL query",
               body: "Use parameterized queries.",
             },
@@ -58,6 +61,9 @@ describe("reviewPullRequest", () => {
               file: "src/users.ts",
               line: 3,
               severity: "low",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
               title: "Console log",
               body: "Consider removing console.log.",
             },
@@ -74,6 +80,9 @@ describe("reviewPullRequest", () => {
               file: "src/users.ts",
               line: 2,
               severity: "critical",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
               title: "SQL injection",
               body: "Interpolated id allows SQL injection.",
             },
@@ -89,8 +98,8 @@ describe("reviewPullRequest", () => {
         kind: "output",
         value: {
           verdicts: [
-            { index: 0, score: 85, reason: "Confirmed SQL injection." },
-            { index: 1, score: 35, reason: "Low-signal style nit." },
+            { index: 0, score: 85, reason: "Confirmed SQL injection.", suggestionIsCorrect: false },
+            { index: 1, score: 35, reason: "Low-signal style nit.", suggestionIsCorrect: false },
           ],
         },
         inputTokens: 180,
@@ -152,6 +161,9 @@ describe("reviewPullRequest", () => {
               file: "src/hallucinated.ts",
               line: 99,
               severity: "critical",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
               title: "Ghost file bug",
               body: "Does not exist in diff.",
             },
@@ -159,6 +171,9 @@ describe("reviewPullRequest", () => {
               file: "src/users.ts",
               line: 2,
               severity: "high",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
               title: "SQL injection",
               body: "Use parameterized queries.",
             },
@@ -179,7 +194,7 @@ describe("reviewPullRequest", () => {
       {
         kind: "output",
         value: {
-          verdicts: [{ index: 0, score: 85, reason: "Confirmed SQL injection." }],
+          verdicts: [{ index: 0, score: 85, reason: "Confirmed SQL injection.", suggestionIsCorrect: false }],
         },
         inputTokens: 90,
         outputTokens: 20,
@@ -234,6 +249,9 @@ describe("reviewPullRequest", () => {
               file: "src/users.ts",
               line: 2,
               severity: "high",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
               title: `SQL injection near ${secretValue}`,
               body: `Query uses raw id and exposes ${secretValue}.`,
             },
@@ -249,7 +267,14 @@ describe("reviewPullRequest", () => {
       {
         kind: "output",
         value: {
-          verdicts: [{ index: 0, score: 65, reason: "Moderate confidence before static corroboration." }],
+          verdicts: [
+            {
+              index: 0,
+              score: 65,
+              reason: "Moderate confidence before static corroboration.",
+              suggestionIsCorrect: false,
+            },
+          ],
         },
         inputTokens: 80,
         outputTokens: 20,
@@ -324,7 +349,10 @@ describe("reviewPullRequest", () => {
     const provider = new FakeLlmProvider([
       { kind: "output", value: { findings: [] } },
       { kind: "output", value: { findings: [] } },
-      { kind: "output", value: { verdicts: [{ index: 0, score: 90, reason: "Confirmed." }] } },
+      {
+        kind: "output",
+        value: { verdicts: [{ index: 0, score: 90, reason: "Confirmed.", suggestionIsCorrect: false }] },
+      },
     ]);
 
     const result = await reviewPullRequest({
@@ -381,12 +409,24 @@ describe("reviewPullRequest", () => {
         kind: "output",
         value: {
           findings: [
-            { file: "src/users.ts", line: 2, severity: "high", title: "SQL injection", body: "Use parameters." },
+            {
+              file: "src/users.ts",
+              line: 2,
+              severity: "high",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
+              title: "SQL injection",
+              body: "Use parameters.",
+            },
           ],
         },
       },
       { kind: "output", value: { findings: [] } },
-      { kind: "output", value: { verdicts: [{ index: 0, score: 90, reason: "Confirmed." }] } },
+      {
+        kind: "output",
+        value: { verdicts: [{ index: 0, score: 90, reason: "Confirmed.", suggestionIsCorrect: false }] },
+      },
     ]);
 
     const result = await reviewPullRequest({
@@ -447,12 +487,24 @@ describe("reviewPullRequest", () => {
         kind: "output",
         value: {
           findings: [
-            { file: "src/users.ts", line: 2, severity: "high", title: "SQL injection", body: "Use parameters." },
+            {
+              file: "src/users.ts",
+              line: 2,
+              severity: "high",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
+              title: "SQL injection",
+              body: "Use parameters.",
+            },
           ],
         },
       },
       { kind: "output", value: { findings: [] } },
-      { kind: "output", value: { verdicts: [{ index: 0, score: 90, reason: "Confirmed." }] } },
+      {
+        kind: "output",
+        value: { verdicts: [{ index: 0, score: 90, reason: "Confirmed.", suggestionIsCorrect: false }] },
+      },
     ]);
 
     await reviewPullRequest({
@@ -483,11 +535,25 @@ describe("reviewPullRequest", () => {
       {
         kind: "output",
         value: {
-          findings: [{ file: minifiedPath, line: 3, severity: "low", title: "Guess", body: "Never saw this file." }],
+          findings: [
+            {
+              file: minifiedPath,
+              line: 3,
+              severity: "low",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
+              title: "Guess",
+              body: "Never saw this file.",
+            },
+          ],
         },
       },
       { kind: "output", value: { findings: [] } },
-      { kind: "output", value: { verdicts: [{ index: 0, score: 90, reason: "Confirmed." }] } },
+      {
+        kind: "output",
+        value: { verdicts: [{ index: 0, score: 90, reason: "Confirmed.", suggestionIsCorrect: false }] },
+      },
     ]);
 
     const result = await reviewPullRequest({
@@ -566,6 +632,9 @@ describe("reviewPullRequest", () => {
               file: "src/config.ts",
               line: 1,
               severity: "critical",
+              category: "logic",
+              endLine: null,
+              suggestion: null,
               title: "Hardcoded token",
               body: "Do not hardcode credentials.",
             },

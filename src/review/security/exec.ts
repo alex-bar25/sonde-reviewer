@@ -1,4 +1,5 @@
 import path from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { execa } from "execa";
 import { errorMessage } from "../../core/errors.js";
 import type { Finding } from "../../core/types.js";
@@ -133,7 +134,8 @@ export async function executeStaticTool<T>(config: ExecuteStaticToolConfig<T>): 
     return { tool: config.tool, status: "error", value: config.emptyValue, note: `${config.tool} timed out` };
   }
   if (!config.isAcceptableResult(result)) {
-    const detail = result.stderr.trim() || `exit code ${String(result.exitCode ?? "unknown")}`;
+    const detail =
+      stripVTControlCharacters(result.stderr).trim() || `exit code ${String(result.exitCode ?? "unknown")}`;
     const value = config.recoverPartial?.(result.stdout) ?? config.emptyValue;
     return { tool: config.tool, status: "error", value, note: `${config.tool} failed: ${detail}` };
   }

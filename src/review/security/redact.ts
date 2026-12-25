@@ -1,5 +1,7 @@
 import type { Finding, ReviewInput } from "../../core/types.js";
 
+export const REDACTED = "[REDACTED]";
+
 export function createSecretRedactor(secrets: readonly string[]): (text: string) => string {
   const uniqueSecrets = [...new Set(secrets.filter((secret) => secret.length > 0))].toSorted(
     (left, right) => right.length - left.length,
@@ -10,7 +12,7 @@ export function createSecretRedactor(secrets: readonly string[]): (text: string)
   return (text) => {
     let output = text;
     for (const secret of uniqueSecrets) {
-      output = output.replaceAll(secret, "[REDACTED]");
+      output = output.replaceAll(secret, REDACTED);
     }
     return output;
   };
@@ -21,6 +23,7 @@ export function redactFindingText<T extends Finding>(finding: T, redact: (text: 
     ...finding,
     title: redact(finding.title),
     body: redact(finding.body),
+    suggestion: finding.suggestion !== null ? redact(finding.suggestion) : null,
   };
 }
 
