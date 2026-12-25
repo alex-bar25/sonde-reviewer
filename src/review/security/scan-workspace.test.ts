@@ -73,6 +73,20 @@ describe("createScanWorkspace", () => {
     }
   });
 
+  it("also stages every text under a neutral name and far from the start, so gitleaks cannot skip it", async () => {
+    const { contentDir } = await stage({
+      description: "BZh looks like a bzip2 archive",
+      files: [diffFile("node_modules/x.ts", [added(1, "%PDF-1.7 looks like a PDF")])],
+    });
+
+    const neutral = [...(await readAll(contentDir))].filter(([file]) => /^sonde-[^/\\]+[/\\]text-\d+\.txt$/.test(file));
+    expect(neutral.map(([, text]) => text.trim()).toSorted()).toEqual([
+      "%PDF-1.7 looks like a PDF",
+      "BZh looks like a bzip2 archive",
+    ]);
+    expect(neutral.every(([, text]) => text.startsWith("\n".repeat(8192)))).toBe(true);
+  });
+
   it("never writes outside the workspace or lets the PR supply an ignore file, but still scans both", async () => {
     const { root, contentDir } = await stage({
       files: [

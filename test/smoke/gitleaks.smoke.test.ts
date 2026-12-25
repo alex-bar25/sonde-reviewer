@@ -70,9 +70,24 @@ describe("pinned gitleaks release", () => {
         addedFile("src/a.ts", [`const t = "${TOKEN}";`]),
       ],
     },
+    { trick: "a file name that the default rules skip", files: [addedFile("go.mod", [`// ${TOKEN}`])] },
+    {
+      trick: "a first line that looks like an archive",
+      files: [addedFile("src/a.ts", ["BZh", `const t = "${TOKEN}";`])],
+    },
     { trick: "a path outside the repository", files: [addedFile("../../a.ts", [`const t = "${TOKEN}";`])] },
   ])("still finds a token hidden with $trick", async ({ files }) => {
     expect((await scan({ files })).detectedSecrets).toEqual([TOKEN]);
+  });
+
+  it.each([
+    { signature: "a leading archive signature", description: `BZh ${TOKEN}` },
+    { signature: "a tar signature further in", description: `${"x".repeat(257)}ustar ${TOKEN}` },
+    { signature: "a shifted tar signature", description: `${"x".repeat(256)}ustar ${TOKEN}` },
+  ])("still finds a token in a description with $signature", async ({ description }) => {
+    const files = [addedFile("src/a.ts", ["export const a = 1;"])];
+
+    expect((await scan({ files, description })).detectedSecrets).toEqual([TOKEN]);
   });
 
   it("finds a private key in a diff so that its lines can be redacted", async () => {

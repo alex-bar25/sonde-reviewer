@@ -17,6 +17,7 @@ export interface ScanWorkspace {
   readonly originalPaths: ReadonlyMap<string, string>;
 }
 
+const FILE_TYPE_GUARD = "\n".repeat(8192);
 const DEFAULT_CONFIG = "[extend]\nuseDefault = true\n";
 
 function newSideText(file: DiffFile): string {
@@ -66,6 +67,7 @@ function textsWithoutPath(review: ReviewInput, files: readonly DiffFile[]): stri
   return [
     review.title,
     review.description,
+    ...files.map(newSideText),
     ...files.map(removedText),
     ...(review.conventions ?? []).map((convention) => convention.content),
     ...(review.reviewExamples ?? []).flatMap((example) => [example.diffHunk, example.comment]),
@@ -90,7 +92,7 @@ async function writeContent(contentDir: string, review: ReviewInput): Promise<Ma
     originalPaths.set(`${path.basename(unnamedDir)}/${name}`, file.path);
   }
   for (const [index, text] of textsWithoutPath(review, files).entries()) {
-    await writeScanFile(path.join(unnamedDir, `text-${String(index)}.txt`), text);
+    await writeScanFile(path.join(unnamedDir, `text-${String(index)}.txt`), `${FILE_TYPE_GUARD}${text}`);
   }
   return originalPaths;
 }
