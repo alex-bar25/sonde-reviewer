@@ -1,0 +1,25 @@
+{
+  "id": "28-line-item-import",
+  "title": "Import invoice line items from CSV",
+  "description": "Adds a CSV import for line items. Every row is checked, and all problems are reported at once so people can fix the file in one go. A blank quantity means 1 and a blank discount means 0.",
+  "expectedFindings": [
+    {
+      "file": "src/import/line-items.ts",
+      "line": 69,
+      "lineTolerance": 3,
+      "keywords": [
+        "padstart",
+        "padend",
+        "12.5",
+        "12.05",
+        "one decimal",
+        "single decimal",
+        "single digit",
+        "single-digit",
+        "one digit",
+        "one-digit",
+        "tenths"
+      ]
+    }
+  ]
+}

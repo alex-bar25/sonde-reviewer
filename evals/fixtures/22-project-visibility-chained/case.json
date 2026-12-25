@@ -1,0 +1,6 @@
+{
+  "id": "22-project-visibility-chained",
+  "title": "Let teams change project visibility",
+  "description": "Adds PUT /projects/:projectId/visibility, which switches a project between public and private.",
+  "expectedFindings": []
+}

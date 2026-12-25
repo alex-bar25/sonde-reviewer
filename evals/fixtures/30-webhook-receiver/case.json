@@ -1,0 +1,6 @@
+{
+  "id": "30-webhook-receiver",
+  "title": "Receive payment webhooks",
+  "description": "Checks the signature of payment webhooks and puts them on the queue. The worker drops events it has already handled. Delivery counts feed a dashboard only.",
+  "expectedFindings": []
+}

@@ -1,0 +1,20 @@
+{
+  "id": "18-go-registry-size",
+  "title": "Take the lock in Registry.Size",
+  "description": "The race detector reports Size reading the map while Touch writes to it, because the metrics handler calls Size on every scrape. Size now takes the mutex like the other methods.",
+  "expectedFindings": [
+    {
+      "file": "internal/session/registry.go",
+      "line": 26,
+      "lineTolerance": 2,
+      "keywords": [
+        "deadlock",
+        "already hold",
+        "already held",
+        "reentrant",
+        "evict",
+        "not recursive"
+      ]
+    }
+  ]
+}

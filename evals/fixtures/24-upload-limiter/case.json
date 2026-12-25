@@ -1,0 +1,23 @@
+{
+  "id": "24-upload-limiter",
+  "title": "Limit concurrent uploads to storage",
+  "description": "The storage API rejects a fifth parallel upload with a 429, so all uploads in a process now share a limiter that runs at most four at a time.",
+  "expectedFindings": [
+    {
+      "file": "src/lib/limiter.ts",
+      "line": 9,
+      "lineTolerance": 8,
+      "keywords": [
+        "exceed",
+        "recheck",
+        "re-check",
+        "race",
+        "more than max",
+        "over the limit",
+        "barge",
+        "while loop",
+        "fifth"
+      ]
+    }
+  ]
+}

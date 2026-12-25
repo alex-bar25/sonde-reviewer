@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
-import { readdir, readFile } from "node:fs/promises";
+import { cp, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
+import { execa } from "execa";
 import { z } from "zod";
 import { ConfigError } from "../src/core/errors.js";
 import { addUsage, EMPTY_USAGE, type CodeSnippet } from "../src/core/types.js";
@@ -12,6 +14,14 @@ import { evalCaseSchema, type EvalCaseResult, type EvalFixture, type EvalReport 
 import { aggregateScores, scoreCase } from "./score.js";
 
 const DEFAULT_FIXTURES_DIR = path.resolve(import.meta.dirname, "fixtures");
+const GIT_SETTINGS = [
+  "-c",
+  "user.name=Sonde Eval",
+  "-c",
+  "user.email=eval@sonde.invalid",
+  "-c",
+  "commit.gpgsign=false",
+];
 
 async function loadSingleFixture(fixtureDir: string): Promise<EvalFixture> {
   const [rawMetadata, rawDiff] = await Promise.all([
@@ -42,14 +52,42 @@ async function loadSingleFixture(fixtureDir: string): Promise<EvalFixture> {
   };
 }
 
-export async function loadEvalFixtures(fixturesDir = DEFAULT_FIXTURES_DIR): Promise<EvalFixture[]> {
-  const entries = await readdir(fixturesDir, { withFileTypes: true });
-  const directories = entries
+async function listDirectories(parentDir: string): Promise<string[]> {
+  const entries = await readdir(parentDir, { withFileTypes: true });
+  return entries
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
-    .toSorted();
+    .toSorted()
+    .map((name) => path.join(parentDir, name));
+}
 
-  return Promise.all(directories.map((dirName) => loadSingleFixture(path.join(fixturesDir, dirName))));
+export async function loadEvalFixtures(fixturesDir = DEFAULT_FIXTURES_DIR): Promise<EvalFixture[]> {
+  return Promise.all((await listDirectories(fixturesDir)).map(loadSingleFixture));
+}
+
+async function runGit(cwd: string, args: readonly string[], signal: AbortSignal | undefined): Promise<void> {
+  const result = await execa("git", [...GIT_SETTINGS, ...args], {
+    cwd,
+    reject: false,
+    ...(signal !== undefined ? { cancelSignal: signal } : {}),
+  });
+  signal?.throwIfAborted();
+  if (result.exitCode !== 0) {
+    throw new ConfigError(`git ${args.join(" ")} failed for an eval fixture: ${result.stdout}${result.stderr}`);
+  }
+}
+
+async function createRepository(
+  checkoutDir: string,
+  snapshotDirs: readonly string[],
+  signal: AbortSignal | undefined,
+): Promise<void> {
+  await runGit(checkoutDir, ["init", "--quiet"], signal);
+  for (const snapshotDir of snapshotDirs) {
+    await cp(snapshotDir, checkoutDir, { recursive: true });
+    await runGit(checkoutDir, ["add", "--all", "--force"], signal);
+    await runGit(checkoutDir, ["commit", "--quiet", "--no-verify", "--message", path.basename(snapshotDir)], signal);
+  }
 }
 
 async function collectFixtureContext(
@@ -59,15 +97,26 @@ async function collectFixtureContext(
   if (fixture.repoDir === undefined) {
     return [];
   }
-  const outcome = await collectCodebaseContext({
-    cwd: fixture.repoDir,
-    files: fixture.files,
-    signal,
-  });
-  if (outcome.notes.length > 0) {
-    throw new ConfigError(`Codebase context for eval fixture ${fixture.id} is incomplete: ${outcome.notes.join(" ")}`);
+  const historyDir = path.join(path.dirname(fixture.repoDir), "history");
+  const historySnapshots = existsSync(historyDir) ? await listDirectories(historyDir) : [];
+  const checkoutDir = await mkdtemp(path.join(tmpdir(), "sonde-eval-repo-"));
+  try {
+    await createRepository(checkoutDir, [...historySnapshots, fixture.repoDir], signal);
+    const outcome = await collectCodebaseContext({
+      cwd: checkoutDir,
+      files: fixture.files,
+      ...(historySnapshots.length > 0 ? { baseRef: "HEAD~1" } : {}),
+      signal,
+    });
+    if (outcome.notes.length > 0) {
+      throw new ConfigError(
+        `Codebase context for eval fixture ${fixture.id} is incomplete: ${outcome.notes.join(" ")}`,
+      );
+    }
+    return outcome.snippets;
+  } finally {
+    await rm(checkoutDir, { recursive: true, force: true });
   }
-  return outcome.snippets;
 }
 
 interface RunEvalSuiteInput extends Omit<ReviewPipelineInput, "review"> {

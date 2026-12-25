@@ -1,0 +1,20 @@
+{
+  "id": "27-invoice-due-date",
+  "title": "Store the due date on invoices",
+  "description": "The desktop app now works out the due date from the issue date and the client's payment term, so the reminder list can sort by it.",
+  "expectedFindings": [
+    {
+      "file": "apps/desktop/src/due-date.ts",
+      "line": 3,
+      "lineTolerance": 2,
+      "keywords": [
+        "utc",
+        "dst",
+        "daylight",
+        "timezone",
+        "time zone",
+        "local time"
+      ]
+    }
+  ]
+}

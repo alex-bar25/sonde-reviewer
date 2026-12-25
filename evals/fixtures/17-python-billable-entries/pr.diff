@@ -1,0 +1,20 @@
+diff --git a/billing/entries.py b/billing/entries.py
+index 3beceae..551b8d8 100644
+--- a/billing/entries.py
++++ b/billing/entries.py
+@@ -1,10 +1,12 @@
+-from collections.abc import Iterable
++from collections.abc import Iterable, Iterator
+ 
+ from billing.models import TimeEntry
+ 
+ 
+-def billable_entries(entries: Iterable[TimeEntry]) -> list[TimeEntry]:
+-    return [entry for entry in entries if entry.approved and entry.minutes > 0]
++def billable_entries(entries: Iterable[TimeEntry]) -> Iterator[TimeEntry]:
++    for entry in entries:
++        if entry.approved and entry.minutes > 0:
++            yield entry
+ 
+ 
+ def total_minutes(entries: Iterable[TimeEntry]) -> int:

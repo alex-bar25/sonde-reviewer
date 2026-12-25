@@ -1,0 +1,20 @@
+{
+  "id": "21-project-visibility",
+  "title": "Let teams change project visibility",
+  "description": "Adds PUT /projects/:projectId/visibility, which switches a project between public and private.",
+  "expectedFindings": [
+    {
+      "file": "src/handlers/projects/visibility.ts",
+      "line": 8,
+      "lineTolerance": 4,
+      "keywords": [
+        "permission",
+        "authoriz",
+        "requireprojectrole",
+        "access control",
+        "role check",
+        "idor"
+      ]
+    }
+  ]
+}

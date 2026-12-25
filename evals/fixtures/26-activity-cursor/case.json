@@ -1,0 +1,24 @@
+{
+  "id": "26-activity-cursor",
+  "title": "Use a cursor for the activity feed",
+  "description": "Deep pages of the activity feed are slow because of OFFSET. The feed now returns a cursor for the next page.",
+  "expectedFindings": [
+    {
+      "file": "src/activity/feed.ts",
+      "line": 22,
+      "lineTolerance": 5,
+      "keywords": [
+        "same created_at",
+        "same timestamp",
+        "equal created_at",
+        "identical created_at",
+        "identical timestamp",
+        "equal timestamp",
+        "duplicate timestamp",
+        "tiebreak",
+        "tie-break",
+        "skip"
+      ]
+    }
+  ]
+}

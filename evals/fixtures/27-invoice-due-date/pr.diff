@@ -1,0 +1,50 @@
+diff --git a/apps/desktop/src/due-date.test.ts b/apps/desktop/src/due-date.test.ts
+new file mode 100644
+index 0000000..ee74213
+--- /dev/null
++++ b/apps/desktop/src/due-date.test.ts
+@@ -0,0 +1,12 @@
++import { describe, expect, it } from "vitest";
++import { dueDate } from "./due-date";
++
++describe("dueDate", () => {
++  it("adds the payment term to the issue date", () => {
++    expect(dueDate("2025-01-10", 14)).toBe("2025-01-24");
++  });
++
++  it("rolls over into the next year", () => {
++    expect(dueDate("2025-12-20", 30)).toBe("2026-01-19");
++  });
++});
+diff --git a/apps/desktop/src/due-date.ts b/apps/desktop/src/due-date.ts
+new file mode 100644
+index 0000000..8028404
+--- /dev/null
++++ b/apps/desktop/src/due-date.ts
+@@ -0,0 +1,5 @@
++export function dueDate(issuedOn: string, termDays: number): string {
++  const date = new Date(issuedOn);
++  date.setDate(date.getDate() + termDays);
++  return date.toISOString().slice(0, 10);
++}
+diff --git a/apps/desktop/src/invoice-record.ts b/apps/desktop/src/invoice-record.ts
+index c4deb3f..52a336a 100644
+--- a/apps/desktop/src/invoice-record.ts
++++ b/apps/desktop/src/invoice-record.ts
+@@ -1,3 +1,5 @@
++import { dueDate } from "./due-date";
++
+ export interface InvoiceDraft {
+   readonly clientId: string;
+   readonly issuedOn: string;
+@@ -6,8 +8,9 @@ export interface InvoiceDraft {
+ 
+ export interface InvoiceRecord extends InvoiceDraft {
+   readonly number: string;
++  readonly dueOn: string;
+ }
+ 
+ export function toRecord(draft: InvoiceDraft, number: string): InvoiceRecord {
+-  return { ...draft, number };
++  return { ...draft, number, dueOn: dueDate(draft.issuedOn, draft.paymentTermDays) };
+ }

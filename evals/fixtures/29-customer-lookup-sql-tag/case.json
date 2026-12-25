@@ -1,0 +1,6 @@
+{
+  "id": "29-customer-lookup-sql-tag",
+  "title": "Look up customers by email and status",
+  "description": "The support page needs to find a customer by email within one status.",
+  "expectedFindings": []
+}

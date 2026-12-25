@@ -1,0 +1,48 @@
+diff --git a/src/lib/limiter.ts b/src/lib/limiter.ts
+new file mode 100644
+index 0000000..c674c4f
+--- /dev/null
++++ b/src/lib/limiter.ts
+@@ -0,0 +1,27 @@
++export type Limiter = <T>(task: () => Promise<T>) => Promise<T>;
++
++export function createLimiter(max: number): Limiter {
++  const waiting: (() => void)[] = [];
++  let active = 0;
++
++  async function acquire(): Promise<void> {
++    if (active >= max) {
++      await new Promise<void>((resolve) => waiting.push(resolve));
++    }
++    active += 1;
++  }
++
++  function release(): void {
++    active -= 1;
++    waiting.shift()?.();
++  }
++
++  return async (task) => {
++    await acquire();
++    try {
++      return await task();
++    } finally {
++      release();
++    }
++  };
++}
+diff --git a/src/uploads/upload.ts b/src/uploads/upload.ts
+index 0fe2d05..e0e2f9b 100644
+--- a/src/uploads/upload.ts
++++ b/src/uploads/upload.ts
+@@ -1,5 +1,9 @@
++import { createLimiter } from "../lib/limiter";
+ import { storage } from "../storage";
+ 
++const MAX_CONCURRENT_UPLOADS = 4;
++const limit = createLimiter(MAX_CONCURRENT_UPLOADS);
++
+ export function uploadFile(key: string, content: Uint8Array): Promise<string> {
+-  return storage.put(key, content);
++  return limit(() => storage.put(key, content));
+ }

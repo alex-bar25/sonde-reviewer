@@ -1,0 +1,6 @@
+{
+  "id": "20-currencies-sek-nok",
+  "title": "Accept SEK and NOK",
+  "description": "We are opening the Nordic stores, so prices can now be entered in SEK and NOK.",
+  "expectedFindings": []
+}
