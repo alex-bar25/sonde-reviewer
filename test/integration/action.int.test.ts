@@ -22,6 +22,7 @@ index 1111111..2222222 100644
 let workDir: string;
 let isDraft = false;
 let llmRequests: string[] = [];
+let malformedAgentAnswers = 0;
 interface PostedReview {
   readonly body: string;
   readonly comments: readonly { readonly path: string; readonly line: number; readonly body: string }[];
@@ -43,6 +44,10 @@ function llmAnswer(requestBody: string): unknown {
         },
       ],
     };
+  }
+  if (malformedAgentAnswers > 0) {
+    malformedAgentAnswers -= 1;
+    return { findings: "not a list" };
   }
   const finding = {
     file: "src/retry.ts",
@@ -166,6 +171,7 @@ beforeAll(async () => {
 afterEach(() => {
   isDraft = false;
   llmRequests = [];
+  malformedAgentAnswers = 0;
   postedReviews = [];
 });
 
@@ -201,6 +207,16 @@ describe("runAction", () => {
 
     expect(llmRequests).toHaveLength(6);
     expect(postedReviews).toHaveLength(1);
+  }, 20_000);
+
+  it("says the review is incomplete when an agent fails on a later run with nothing new to post", async () => {
+    await runAction();
+    malformedAgentAnswers = 1;
+    await runAction();
+
+    expect(postedReviews).toHaveLength(2);
+    expect(postedReviews[1]?.comments).toEqual([]);
+    expect(postedReviews[1]?.body).toContain("This review is incomplete.");
   }, 20_000);
 
   it("posts a caution and fails without calling the model when the secret scan breaks", async () => {

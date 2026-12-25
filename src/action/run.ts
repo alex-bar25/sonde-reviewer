@@ -141,7 +141,8 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
     body: renderInlineComment(finding),
   }));
   const isFirstReview = !ownReviews.reviewBodies.some((body) => body.includes(REVIEW_MARKER));
-  if (comments.length > 0 || isFirstReview || result.secretScanFailed) {
+  const isIncomplete = result.secretScanFailed || result.agentFailures.length > 0;
+  if (comments.length > 0 || isFirstReview || isIncomplete) {
     const body = renderReviewBody({
       ...result,
       findings: anchored.map(({ finding }) => finding),
