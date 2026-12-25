@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ZodError } from "zod";
 import { FakeLlmProvider } from "../../test/helpers/fake-llm-provider.js";
 import { ProviderError } from "../core/errors.js";
 import type { ReviewInput } from "../core/types.js";
@@ -110,14 +111,22 @@ describe("runReviewAgent", () => {
         review: SAMPLE_REVIEW,
         systemPrompt: "Review system prompt",
       }),
-    ).rejects.toThrow();
+    ).rejects.toThrow(ZodError);
   });
 
-  it("propagates provider errors and AbortSignal cancellation", async () => {
+  it("propagates provider errors", async () => {
+    const provider = new FakeLlmProvider([{ kind: "error", error: new ProviderError("rate limited") }]);
+
+    await expect(
+      runReviewAgent({ provider, review: SAMPLE_REVIEW, systemPrompt: "Review system prompt" }),
+    ).rejects.toThrow(new ProviderError("rate limited"));
+  });
+
+  it("passes the AbortSignal on, so an aborted review stops at the provider", async () => {
     const controller = new AbortController();
     controller.abort();
 
-    const provider = new FakeLlmProvider([{ kind: "error", error: new ProviderError("rate limited") }]);
+    const provider = new FakeLlmProvider([]);
 
     await expect(
       runReviewAgent({
