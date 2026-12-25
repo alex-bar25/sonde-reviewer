@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { DiffFile, Finding } from "../core/types.js";
 import { anchorFindings } from "./anchor.js";
@@ -118,7 +118,7 @@ describe("anchorFindings", () => {
     expect(anchored[0]?.body).toContain("First report.");
   });
 
-  it("never anchors a comment outside the diff hunks (property)", () => {
+  it("never anchors a comment outside the diff hunks (property)", async () => {
     const validLines = new Set([10, 11, 12, 13]);
     const findingArb = fc.record({
       file: fc.constantFrom("src/app.ts", "src/removed.ts", "src/other.ts"),
@@ -128,7 +128,7 @@ describe("anchorFindings", () => {
       body: fc.string({ minLength: 1, maxLength: 60 }),
     });
 
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(findingArb, { maxLength: 20 }), (findings) => {
         const anchored = anchorFindings(SAMPLE_FILES, findings);
         for (const comment of anchored) {

@@ -1,4 +1,4 @@
-import fc from "fast-check";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import type { ScoredFinding } from "../../core/types.js";
 import { computeConfidence, filterAndCapFindings } from "./confidence.js";
@@ -33,8 +33,8 @@ describe("computeConfidence", () => {
     expect(computeConfidence(150)).toBe(100);
   });
 
-  it("always returns an integer in [0, 100] (property)", () => {
-    fc.assert(
+  it("always returns an integer in [0, 100] (property)", async () => {
+    await fc.assert(
       fc.property(
         fc.double({ noDefaultInfinity: false, noNaN: false }),
         fc.boolean(),
@@ -80,7 +80,7 @@ describe("filterAndCapFindings", () => {
     expect(filterAndCapFindings(findings, { minConfidence: 70, maxComments: 0 })).toEqual([]);
   });
 
-  it("never exceeds maxComments or keeps below-threshold items (property)", () => {
+  it("never exceeds maxComments or keeps below-threshold items (property)", async () => {
     const findingArb = fc.record({
       file: fc.constantFrom("a.ts", "b.ts"),
       line: fc.integer({ min: 1, max: 50 }),
@@ -91,7 +91,7 @@ describe("filterAndCapFindings", () => {
       judgeReason: fc.constant("reason"),
     });
 
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(findingArb, { maxLength: 20 }),
         fc.integer({ min: 0, max: 100 }),
