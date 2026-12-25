@@ -75,10 +75,6 @@ function mapHunk(chunk: parseDiff.Chunk): DiffHunk {
 }
 
 export function parsePullRequestDiff(rawDiff: string): DiffFile[] {
-  if (rawDiff.trim().length === 0) {
-    return [];
-  }
-
   const parsed = parseDiff(rawDiff);
   const files: DiffFile[] = [];
 
