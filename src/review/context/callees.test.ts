@@ -230,6 +230,20 @@ describe("selectCalleeSnippets", () => {
     expect(snippets.map((snippet) => snippet.path)).toEqual(["src/one.ts", "src/two.ts"]);
   });
 
+  it("skips a definition that exceeds the token budget and keeps looking for smaller ones", () => {
+    const snippets = selectCalleeSnippets({
+      calledNames: ["large", "small"].map((name) => ({ name, path: "src/checkout.ts", definedIn: undefined })),
+      candidates: [
+        sourceFile("src/large.ts", 30, [{ name: "large", startLine: 1, endLine: 30 }]),
+        sourceFile("src/small.ts", 5, [{ name: "small", startLine: 1, endLine: 2 }]),
+      ],
+      visibleLines: new Map(),
+      budget: { maxCallees: 5, maxLinesPerDefinition: 40, maxTotalTokens: 40 },
+    });
+
+    expect(snippets.map((snippet) => snippet.path)).toEqual(["src/small.ts"]);
+  });
+
   it("stops adding definitions once the token budget is spent", () => {
     const snippets = selectCalleeSnippets({
       calledNames: [

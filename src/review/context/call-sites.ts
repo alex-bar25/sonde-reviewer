@@ -106,7 +106,9 @@ function callSitesOf(
       .map((reference) => ({ file, reference })),
   );
   const byMatch = Map.groupBy(sites, (site) => matchCall(site, symbol, filesByPath));
-  return [...(byMatch.get("confirmed") ?? []), ...(byMatch.get("possible") ?? [])];
+  const matches = [...(byMatch.get("confirmed") ?? []), ...(byMatch.get("possible") ?? [])];
+  const onePerLine = new Map(matches.map((site) => [`${site.file.path}:${String(site.reference.line)}`, site]));
+  return [...onePerLine.values()];
 }
 
 export function selectCallSiteSnippets(selection: CallSiteSelection): CodeSnippet[] {
@@ -131,7 +133,7 @@ export function selectCallSiteSnippets(selection: CallSiteSelection): CodeSnippe
       const snippet = selection.toSnippet(site, symbol);
       const tokens = encodeText(snippet.content).length;
       if (tokens > remainingTokens) {
-        return selected;
+        continue;
       }
       selected.push(snippet);
       remainingTokens -= tokens;

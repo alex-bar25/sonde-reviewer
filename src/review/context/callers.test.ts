@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { selectCallSiteSnippets } from "./call-sites.js";
 import { selectCallerSnippets } from "./callers.js";
 import type { SourceFile } from "./source-files.js";
 import type { FileSymbols } from "./symbols.js";
@@ -199,6 +200,38 @@ describe("selectCallerSnippets", () => {
     });
 
     expect(snippets.map((snippet) => snippet.startLine)).toEqual([2, 12]);
+  });
+
+  it("skips a call site that exceeds the token budget and keeps looking for smaller ones", () => {
+    const call = { name: "scheduleRetry", line: 1, kind: "call" } as const;
+    const bundle = { ...sourceFile("src/bundle.ts", 1, [call]), source: "scheduleRetry();".repeat(50) };
+
+    const snippets = selectCallerSnippets(
+      { changedSymbols, candidates: [bundle, sourceFile("src/jobs.ts", 1, [call])], visibleLines: new Map() },
+      { maxPerSymbol: 3, maxTotalTokens: 40 },
+    );
+
+    expect(snippets.map((snippet) => snippet.path)).toEqual(["src/jobs.ts"]);
+  });
+
+  it("tries a minified line with many calls only once when it exceeds the token budget", () => {
+    const call = { name: "scheduleRetry", line: 1, kind: "call" } as const;
+    const triedLines: number[] = [];
+
+    const snippets = selectCallSiteSnippets({
+      changedSymbols,
+      candidates: [sourceFile("dist/bundle.js", 1, [call, call, call])],
+      visibleLines: new Map(),
+      budget: { maxPerSymbol: 3, maxTotalTokens: 0 },
+      accepts: () => true,
+      toSnippet: ({ file, reference }) => {
+        triedLines.push(reference.line);
+        return { path: file.path, startLine: reference.line, content: file.source, reason: "" };
+      },
+    });
+
+    expect(snippets).toEqual([]);
+    expect(triedLines).toEqual([1]);
   });
 
   it("stops adding snippets once the token budget is spent", () => {

@@ -109,14 +109,17 @@ export function selectCalleeSnippets(input: CalleeSearchInput): CodeSnippet[] {
       continue;
     }
     for (const located of definitions) {
+      if (selected.length >= budget.maxCallees) {
+        return selected;
+      }
       const visible = input.visibleLines.get(located.file.path)?.has(located.definition.startLine) ?? false;
       if (visible || isSelected(selected, located)) {
         continue;
       }
       const snippet = definitionSnippet(located, called, budget.maxLinesPerDefinition);
       const tokens = encodeText(snippet.content).length;
-      if (selected.length >= budget.maxCallees || tokens > remainingTokens) {
-        return selected;
+      if (tokens > remainingTokens) {
+        continue;
       }
       selected.push(snippet);
       remainingTokens -= tokens;
