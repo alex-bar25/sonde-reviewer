@@ -222,7 +222,7 @@ describe("runAction", () => {
   it("posts a caution and fails without calling the model when the secret scan breaks", async () => {
     const gitleaks = `cache/gitleaks/8.30.1/${process.arch}/gitleaks`;
     const workingScript = await readFile(path.join(workDir, gitleaks), "utf8");
-    await writeFakeTool(gitleaks, "echo broken >&2; exit 2");
+    await writeFakeTool(gitleaks, "echo broken >&2; exit 1");
 
     await expect(runAction()).rejects.toThrow("the secret scan did not finish");
 
