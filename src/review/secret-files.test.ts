@@ -12,6 +12,9 @@ describe("isSecretFile", () => {
     "keys/id_ed25519",
     "config/client_secret.json",
     "k8s/db-credentials.yaml",
+    "config/secrets.production.yml",
+    ".github/deploy.pem",
+    ".ssh/deploy_key",
   ])("treats %s as a secret file", (filePath) => {
     expect(isSecretFile(filePath)).toBe(true);
   });
@@ -24,7 +27,7 @@ describe("isSecretFile", () => {
     "docs/keys.md",
     ".github/workflows/secrets.yml",
     ".docker/entrypoint.sh",
-    "src/secret-santa.json",
+    "src/secretary.json",
   ])("still allows %s", (filePath) => {
     expect(isSecretFile(filePath)).toBe(false);
   });

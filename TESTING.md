@@ -36,6 +36,7 @@ Never make a test pass by:
 - **Unit (`src/**/*.test.ts`):** Pure logic, fast (<100 ms each), no network, no real clocks, no unseeded randomness. Use temporary directories via `node:fs/promises` `mkdtemp` and clean them up.
 - **Integration (`test/integration/*.int.test.ts`):** Wire real internal modules together; fake only external edges with `msw` and a scripted `FakeLlmProvider` (valid responses, malformed JSON, empty output, errors, timeouts).
 - **End-to-end (`test/e2e/`):** Run the built CLI via `execa` and full webhook/apply-fix flows against mock GitHub and fake LLM servers. Real container sandbox isolation tests run in a dedicated CI job and still gate merges.
+- **Smoke (`test/smoke/*.smoke.test.ts`):** Install the real pinned third-party tools and check that our assumptions about them hold (for example, that a PR cannot hide a secret from gitleaks). They need the network, so they run with `pnpm test:smoke` in their own CI job, not in `pnpm test`. They never call an LLM or the GitHub API.
 - **Tests vs. Evals:** Tests verify code correctness and **never call a real LLM or the real GitHub API**. Evals (`sonde eval`) measure review quality.
 
 ## Standards

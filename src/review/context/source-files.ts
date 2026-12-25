@@ -15,7 +15,7 @@ export interface SourceFile {
 }
 
 const MAX_SOURCE_BYTES = 256 * 1024;
-const PRIVATE_KEY_HEADER = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
+const PRIVATE_KEY_HEADER = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----/;
 const TEST_FILE_PATTERNS = [
   "**/*.{test,spec}.*",
   "**/{test,tests,__tests__,spec}/**",

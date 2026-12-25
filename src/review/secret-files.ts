@@ -6,10 +6,11 @@ const DEFAULT_SECRET_PATTERNS = [
   "**/*.{pem,key,p12,pfx,jks,keystore,tfvars,tfstate}",
   "**/{.npmrc,.pypirc,.netrc,.htpasswd,.pgpass,.git-credentials,kubeconfig}",
   "**/id_{rsa,dsa,ecdsa,ed25519}",
-  "**/{.aws/credentials,.kube/config,.docker/config.json}",
-  "**/{,*[-_.]}{secret,secrets,credential,credentials}.{json,yml,yaml,toml,ini,xml,properties,conf,txt}",
+  "**/{.ssh,.aws,.kube}/**",
+  "**/.docker/config.json",
+  "**/{,*[-_.]}{secret,secrets,credential,credentials}{,[-_.]*}.{json,yml,yaml,toml,ini,xml,properties,conf,txt}",
 ];
-const NEVER_SECRET_PATTERNS = ["**/.env.example", "**/.env.sample", ".github/**"];
+const NEVER_SECRET_PATTERNS = ["**/.env.example", "**/.env.sample", ".github/workflows/*.{yml,yaml}"];
 export const isSecretFile = picomatch(DEFAULT_SECRET_PATTERNS, {
   dot: true,
   nocase: true,

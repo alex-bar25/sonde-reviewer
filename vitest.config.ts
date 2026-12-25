@@ -27,6 +27,13 @@ export default defineConfig({
           include: ["test/e2e/**/*.test.ts"],
         },
       },
+      {
+        test: {
+          name: "smoke",
+          include: ["test/smoke/**/*.smoke.test.ts"],
+          testTimeout: 30_000,
+        },
+      },
     ],
   },
 });

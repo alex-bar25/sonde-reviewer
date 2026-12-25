@@ -184,6 +184,16 @@ describe("collectCodebaseContext", () => {
     expect(outcome.snippets).toEqual([]);
   });
 
+  it("never shows a file that holds a private key", async () => {
+    const header = ["-----BEGIN", "PGP PRIVATE KEY", "BLOCK-----"].join(" ");
+    await writeRepoFile("src/retry.ts", RETRY_SOURCE);
+    await writeRepoFile("src/jobs.ts", `${JOBS_SOURCE}\nconst key = \`${header}\`;`);
+
+    const context = await collectCodebaseContext({ cwd: repoDir, files: [RETRY_DIFF] });
+
+    expect(context.snippets).toEqual([]);
+  });
+
   it("returns no snippets when the diff touches no supported source file", async () => {
     const markdownDiff: DiffFile = { ...RETRY_DIFF, path: "README.md" };
 
