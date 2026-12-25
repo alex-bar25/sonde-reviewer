@@ -31,6 +31,9 @@ V1 includes items 1 through 22, built in order so each step produces working, te
 Known gaps found after step 6. Each names the step that should close it.
 
 - [ ] The GitHub App must also skip problems that earlier Sonde comments cover, as the Action does (step 14).
+- [ ] A file that crashes the WASM parser turns codebase context off for the whole process. The App runs for a long time, so it must parse in a worker it can restart (step 14).
+- [ ] GitHub refuses to return a diff over 300 files or 20,000 lines, and Sonde sets no token budget for the diff, so a very large PR fails or costs a lot. Read files through `pulls.listFiles` and cap what each agent sees (step 15).
+- [ ] When every agent or the judge fails, a leaked key that gitleaks already confirmed is not posted. A finding without a judge verdict counts as 0, so it is dropped silently (step 15).
 - [ ] The Action does not install Semgrep, and GitHub-hosted runners do not ship it, so it reports `unavailable`. Add pinned setup or document it (step 22 at the latest).
 - [ ] `sonde eval` drops agent failures, so a failing agent silently lowers recall. Report failures per case (step 20).
 - [ ] `sonde eval` scores only findings that pass the threshold. Add precision and recall per threshold for calibration (step 20).
