@@ -82,10 +82,12 @@ describe("renderInlineComment", () => {
   });
 
   it("stays under GitHub's comment limit by dropping sections, never the marker", () => {
-    const comment = renderInlineComment({ ...FINDING, body: "x".repeat(70_000) });
+    for (const oversized of [{ body: "x".repeat(70_000) }, { title: "x".repeat(70_000) }]) {
+      const comment = renderInlineComment({ ...FINDING, ...oversized });
 
-    expect(comment.length).toBeLessThan(65_536);
-    expect(comment.endsWith("<!-- sonde:finding category=security severity=critical -->")).toBe(true);
+      expect(comment.length).toBeLessThan(65_536);
+      expect(comment.endsWith("<!-- sonde:finding category=security severity=critical -->")).toBe(true);
+    }
   });
 });
 

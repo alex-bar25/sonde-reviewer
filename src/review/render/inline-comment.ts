@@ -4,6 +4,7 @@ import { renderBadges } from "./labels.js";
 import { alertBox, collapsible, escapeLine, escapeMarkdown, fencedBlock, joinWithinLimit } from "./markdown.js";
 import { findingMarker } from "./markers.js";
 
+const MAX_TITLE_LENGTH = 300;
 const MAX_BODY_LENGTH = 20_000;
 const MAX_COMMENT_LENGTH = 60_000;
 
@@ -26,7 +27,7 @@ function renderFix(fix: SuggestedFix): string[] {
 export function renderInlineComment(finding: ReviewedFinding): string {
   const required = [
     renderBadges(finding),
-    `**${escapeLine(finding.title)}**`,
+    `**${escapeLine(finding.title.slice(0, MAX_TITLE_LENGTH))}**`,
     escapeMarkdown(finding.body.slice(0, MAX_BODY_LENGTH)),
   ];
   const optional = [
