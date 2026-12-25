@@ -2,7 +2,14 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
-import { generateText, Output, wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware } from "ai";
+import {
+  extractJsonMiddleware,
+  generateText,
+  Output,
+  wrapLanguageModel,
+  type LanguageModel,
+  type LanguageModelMiddleware,
+} from "ai";
 import { z } from "zod";
 import { ConfigError, errorMessage, ProviderError } from "../core/errors.js";
 import { withoutValueLimits } from "./portable-schema.js";
@@ -60,7 +67,7 @@ function buildLanguageModel(config: AiSdkProviderConfig): LanguageModel {
           baseURL: config.baseUrl,
           supportsStructuredOutputs: true,
         })(config.model),
-        middleware: portableSchemaMiddleware,
+        middleware: [portableSchemaMiddleware, extractJsonMiddleware()],
       });
   }
 }
