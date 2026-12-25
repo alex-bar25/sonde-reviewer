@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { collectDiffRightLines } from "../../core/diff.js";
-import { EMPTY_USAGE, type ScoredFinding } from "../../core/types.js";
+import { EMPTY_USAGE, SEVERITY_RANK, type ScoredFinding } from "../../core/types.js";
 import type { LlmProvider } from "../../llm/provider.js";
 import { buildReviewUserPrompt, wrapPromptTag } from "../prompt.js";
 import { computeConfidence } from "./confidence.js";
@@ -11,6 +11,7 @@ const judgeVerdictSchema = z.object({
   score: z.number(),
   reason: z.string().trim().min(1),
   suggestionIsCorrect: z.boolean(),
+  duplicateOf: z.number().int().nullable(),
 });
 
 type JudgeVerdict = z.infer<typeof judgeVerdictSchema>;
@@ -27,6 +28,30 @@ function formatCandidateFindings(candidates: readonly CandidateFinding[]): strin
     return `[${String(index)}] ${location} (${finding.severity}) ${finding.title}\n${finding.body}${suggestion}`;
   });
   return wrapPromptTag("candidate_findings", entries.join("\n\n"));
+}
+
+interface JudgedCandidate extends CandidateFinding {
+  readonly verdict: JudgeVerdict | undefined;
+}
+
+function groupByDefect(judged: readonly JudgedCandidate[]): JudgedCandidate[][] {
+  const firstReportOf = (index: number): number => {
+    const target = judged[index]?.verdict?.duplicateOf ?? index;
+    const isEarlierInSameFile = target < index && judged[target]?.finding.file === judged[index]?.finding.file;
+    return isEarlierInSameFile ? firstReportOf(target) : index;
+  };
+  return [...Map.groupBy(judged, (_, index) => firstReportOf(index)).values()];
+}
+
+function pickMostSevere(group: readonly JudgedCandidate[]): JudgedCandidate[] {
+  return group
+    .toSorted((left, right) => SEVERITY_RANK[right.finding.severity] - SEVERITY_RANK[left.finding.severity])
+    .slice(0, 1);
+}
+
+function pickBestVerdict(group: readonly JudgedCandidate[]): JudgeVerdict | undefined {
+  const verdicts = group.flatMap(({ verdict }) => (verdict !== undefined ? [verdict] : []));
+  return verdicts.toSorted((left, right) => right.score - left.score)[0];
 }
 
 interface JudgeScorerOptions {
@@ -60,19 +85,21 @@ export function createJudgeScorer(options: JudgeScorerOptions): Scorer {
       }
 
       const addedLinesByFile = collectDiffRightLines(input.review.files, { addedOnly: true });
-      const scored: ScoredFinding[] = input.candidates.map(({ finding, signals }, index) => {
-        const verdict = verdictsByIndex.get(index);
-        const rawScore = verdict?.score ?? 0;
-        const judgeReason = verdict?.reason ?? "Not corroborated by judge";
-        return {
+      const judged = input.candidates.map((candidate, index) => ({
+        ...candidate,
+        verdict: verdictsByIndex.get(index),
+      }));
+      const scored: ScoredFinding[] = groupByDefect(judged).flatMap((group) => {
+        const best = pickBestVerdict(group);
+        return pickMostSevere(group).map(({ finding, signals, verdict }) => ({
           ...finding,
           suggestion: verdict?.suggestionIsCorrect === true ? finding.suggestion : null,
-          confidence: computeConfidence(rawScore, {
+          confidence: computeConfidence(best?.score ?? 0, {
             ...signals,
             anchoredToChangedLine: addedLinesByFile.get(finding.file)?.has(finding.line) ?? false,
           }),
-          judgeReason,
-        };
+          judgeReason: best?.reason ?? "Not corroborated by judge",
+        }));
       });
 
       return {

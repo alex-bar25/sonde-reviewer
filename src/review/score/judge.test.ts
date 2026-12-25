@@ -63,8 +63,20 @@ describe("createJudgeScorer", () => {
         kind: "output",
         value: {
           verdicts: [
-            { index: 0, score: 85, reason: "Direct interpolation into SQL query.", suggestionIsCorrect: false },
-            { index: 1, score: 40, reason: "Style nit on untouched signature.", suggestionIsCorrect: false },
+            {
+              index: 0,
+              score: 85,
+              reason: "Direct interpolation into SQL query.",
+              suggestionIsCorrect: false,
+              duplicateOf: null,
+            },
+            {
+              index: 1,
+              score: 40,
+              reason: "Style nit on untouched signature.",
+              suggestionIsCorrect: false,
+              duplicateOf: null,
+            },
           ],
         },
         inputTokens: 180,
@@ -107,8 +119,8 @@ describe("createJudgeScorer", () => {
         kind: "output",
         value: {
           verdicts: [
-            { index: 0, score: 90, reason: "Confirmed.", suggestionIsCorrect: true },
-            { index: 1, score: 90, reason: "Confirmed.", suggestionIsCorrect: false },
+            { index: 0, score: 90, reason: "Confirmed.", suggestionIsCorrect: true, duplicateOf: null },
+            { index: 1, score: 90, reason: "Confirmed.", suggestionIsCorrect: false, duplicateOf: null },
           ],
         },
       },
@@ -126,6 +138,40 @@ describe("createJudgeScorer", () => {
     expect(output.findings.map((finding) => finding.suggestion)).toEqual(["good fix", null]);
     expect(provider.calls[0]?.prompt).toContain("Suggested replacement:\ngood fix");
     expect(provider.calls[0]?.prompt).toContain("src/users.ts:L1-L3");
+  });
+
+  it("keeps one finding per defect when the judge marks duplicates in the same file", async () => {
+    const verdict = (index: number, score: number, duplicateOf: number | null) => ({
+      index,
+      score,
+      reason: `Verdict ${String(index)}.`,
+      suggestionIsCorrect: false,
+      duplicateOf,
+    });
+    const verdicts = [verdict(0, 60, 1), verdict(1, 90, 0), verdict(2, 80, 1), verdict(3, 85, 0), verdict(4, 75, 9)];
+    const provider = new FakeLlmProvider([{ kind: "output", value: { verdicts } }]);
+    const scorer = createJudgeScorer({ provider, systemPrompt: "Judge prompt" });
+    const candidate = (title: string, overrides: Partial<Finding> = {}) => ({
+      finding: { ...FIRST_FINDING, title, severity: "low" as const, ...overrides },
+    });
+
+    const output = await scorer.score({
+      review: SAMPLE_REVIEW,
+      candidates: [
+        candidate("first report"),
+        candidate("same defect"),
+        candidate("same defect, most severe", { severity: "high" }),
+        candidate("other file", { file: "src/other.ts" }),
+        candidate("points at nothing"),
+      ],
+    });
+
+    expect(output.findings.map(({ title, judgeReason }) => ({ title, judgeReason }))).toEqual([
+      { title: "same defect, most severe", judgeReason: "Verdict 1." },
+      { title: "other file", judgeReason: "Verdict 3." },
+      { title: "points at nothing", judgeReason: "Verdict 4." },
+    ]);
+    expect(output.findings[0]?.confidence).toBe(90);
   });
 
   it("skips calling the provider when there are no candidate findings", async () => {
@@ -147,8 +193,8 @@ describe("createJudgeScorer", () => {
         kind: "output",
         value: {
           verdicts: [
-            { index: 0, score: 90, reason: "Confirmed.", suggestionIsCorrect: false },
-            { index: 99, score: 100, reason: "Invalid index.", suggestionIsCorrect: false },
+            { index: 0, score: 90, reason: "Confirmed.", suggestionIsCorrect: false, duplicateOf: null },
+            { index: 99, score: 100, reason: "Invalid index.", suggestionIsCorrect: false, duplicateOf: null },
           ],
         },
       },

@@ -142,8 +142,14 @@ describe("review pipeline integration", () => {
         kind: "output",
         value: {
           verdicts: [
-            { index: 0, score: 90, reason: "Clear authorization bypass.", suggestionIsCorrect: false },
-            { index: 1, score: 40, reason: "False positive.", suggestionIsCorrect: false },
+            {
+              index: 0,
+              score: 90,
+              reason: "Clear authorization bypass.",
+              suggestionIsCorrect: false,
+              duplicateOf: null,
+            },
+            { index: 1, score: 40, reason: "False positive.", suggestionIsCorrect: false, duplicateOf: null },
           ],
         },
         inputTokens: 210,
@@ -242,7 +248,7 @@ describe("review pipeline integration", () => {
       {
         kind: "output",
         value: {
-          verdicts: [{ index: 0, score: 92, reason: "Confirmed.", suggestionIsCorrect: false }],
+          verdicts: [{ index: 0, score: 92, reason: "Confirmed.", suggestionIsCorrect: false, duplicateOf: null }],
         },
         inputTokens: 90,
         outputTokens: 20,

@@ -167,8 +167,8 @@ describe("runEvalSuite", () => {
         kind: "output",
         value: {
           verdicts: [
-            { index: 0, score: 95, reason: "Confirmed SQL injection.", suggestionIsCorrect: false },
-            { index: 1, score: 30, reason: "False positive nit.", suggestionIsCorrect: false },
+            { index: 0, score: 95, reason: "Confirmed SQL injection.", suggestionIsCorrect: false, duplicateOf: null },
+            { index: 1, score: 30, reason: "False positive nit.", suggestionIsCorrect: false, duplicateOf: null },
           ],
         },
         inputTokens: 120,
@@ -223,7 +223,11 @@ describe("runEvalSuite", () => {
     const judgeProvider = new FakeLlmProvider([
       {
         kind: "output",
-        value: { verdicts: [{ index: 0, score: 90, reason: "Caller confirms it.", suggestionIsCorrect: false }] },
+        value: {
+          verdicts: [
+            { index: 0, score: 90, reason: "Caller confirms it.", suggestionIsCorrect: false, duplicateOf: null },
+          ],
+        },
       },
     ]);
 

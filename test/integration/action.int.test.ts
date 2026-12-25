@@ -33,7 +33,15 @@ let runAction: () => Promise<void>;
 function llmAnswer(requestBody: string): unknown {
   if (requestBody.includes("adversarial code review judge")) {
     return {
-      verdicts: [{ index: 0, score: 92, reason: "The caller passes milliseconds.", suggestionIsCorrect: true }],
+      verdicts: [
+        {
+          index: 0,
+          score: 92,
+          reason: "The caller passes milliseconds.",
+          suggestionIsCorrect: true,
+          duplicateOf: null,
+        },
+      ],
     };
   }
   const finding = {

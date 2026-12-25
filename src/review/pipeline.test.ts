@@ -98,8 +98,8 @@ describe("reviewPullRequest", () => {
         kind: "output",
         value: {
           verdicts: [
-            { index: 0, score: 85, reason: "Confirmed SQL injection.", suggestionIsCorrect: false },
-            { index: 1, score: 35, reason: "Low-signal style nit.", suggestionIsCorrect: false },
+            { index: 0, score: 85, reason: "Confirmed SQL injection.", suggestionIsCorrect: false, duplicateOf: null },
+            { index: 1, score: 35, reason: "Low-signal style nit.", suggestionIsCorrect: false, duplicateOf: null },
           ],
         },
         inputTokens: 180,
@@ -196,7 +196,9 @@ describe("reviewPullRequest", () => {
       {
         kind: "output",
         value: {
-          verdicts: [{ index: 0, score: 85, reason: "Confirmed SQL injection.", suggestionIsCorrect: false }],
+          verdicts: [
+            { index: 0, score: 85, reason: "Confirmed SQL injection.", suggestionIsCorrect: false, duplicateOf: null },
+          ],
         },
         inputTokens: 90,
         outputTokens: 20,
@@ -275,6 +277,7 @@ describe("reviewPullRequest", () => {
               score: 65,
               reason: "Moderate confidence before static corroboration.",
               suggestionIsCorrect: false,
+              duplicateOf: null,
             },
           ],
         },
@@ -353,7 +356,9 @@ describe("reviewPullRequest", () => {
       { kind: "output", value: { findings: [] } },
       {
         kind: "output",
-        value: { verdicts: [{ index: 0, score: 90, reason: "Confirmed.", suggestionIsCorrect: false }] },
+        value: {
+          verdicts: [{ index: 0, score: 90, reason: "Confirmed.", suggestionIsCorrect: false, duplicateOf: null }],
+        },
       },
     ]);
 
@@ -447,8 +452,8 @@ describe("reviewPullRequest", () => {
         kind: "output",
         value: {
           verdicts: [
-            { index: 0, score: 95, reason: "Confirmed.", suggestionIsCorrect: true },
-            { index: 1, score: 90, reason: "Confirmed.", suggestionIsCorrect: false },
+            { index: 0, score: 95, reason: "Confirmed.", suggestionIsCorrect: true, duplicateOf: null },
+            { index: 1, score: 90, reason: "Confirmed.", suggestionIsCorrect: false, duplicateOf: null },
           ],
         },
       },
@@ -520,7 +525,9 @@ describe("reviewPullRequest", () => {
       { kind: "output", value: { findings: [] } },
       {
         kind: "output",
-        value: { verdicts: [{ index: 0, score: 90, reason: "Confirmed.", suggestionIsCorrect: false }] },
+        value: {
+          verdicts: [{ index: 0, score: 90, reason: "Confirmed.", suggestionIsCorrect: false, duplicateOf: null }],
+        },
       },
     ]);
 
@@ -569,7 +576,9 @@ describe("reviewPullRequest", () => {
       { kind: "output", value: { findings: [] } },
       {
         kind: "output",
-        value: { verdicts: [{ index: 0, score: 90, reason: "Confirmed.", suggestionIsCorrect: false }] },
+        value: {
+          verdicts: [{ index: 0, score: 90, reason: "Confirmed.", suggestionIsCorrect: false, duplicateOf: null }],
+        },
       },
     ]);
 
