@@ -1,0 +1,41 @@
+name: Live check
+
+on:
+  pull_request:
+    branches: [sonde-live-base]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  scripted:
+    name: Scripted model
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: ./.github/actions/setup
+      - run: pnpm build
+      - run: |
+          export PLANTED="$(sed -n 's/.*apiKey = "\(.*\)".*/\1/p' live/users.ts)"
+          (node live/fake-llm.mjs > /tmp/fake-llm.log 2>&1 &)
+          sleep 1
+      - name: First run
+        uses: ./
+        with:
+          provider: openai-compatible
+          model: scripted
+          api-key: scripted-key
+          base-url: http://127.0.0.1:8123/v1
+          max-comments: "3"
+      - name: Second run
+        uses: ./
+        with:
+          provider: openai-compatible
+          model: scripted
+          api-key: scripted-key
+          base-url: http://127.0.0.1:8123/v1
+          max-comments: "3"
+      - run: cat /tmp/fake-llm.log
+      - run: git log --oneline -3; git rev-parse --is-shallow-repository
