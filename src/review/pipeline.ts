@@ -60,7 +60,9 @@ function mergeStaticFindings(
 ): CandidateFinding[] {
   const isLeak = ({ file, line }: { readonly file: string; readonly line: number }) =>
     gitleaksLocations.has(locationKey(file, line));
-  const merged = agentCandidates.filter(({ finding }) => finding.category !== "security" || !isLeak(finding));
+  const merged = agentCandidates.filter(
+    ({ finding }) => !isLeak(finding) || (finding.category !== "security" && finding.category !== "secret"),
+  );
 
   for (const { finding } of semgrepFindings.filter((item) => !isLeak(item.finding))) {
     const onSameLine = merged.filter(

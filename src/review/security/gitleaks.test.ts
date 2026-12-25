@@ -28,7 +28,7 @@ describe("parseGitleaksOutput", () => {
           file: "src/config.ts",
           line: 9,
           severity: "critical",
-          category: "security",
+          category: "secret",
           endLine: null,
           suggestion: null,
           title: "Potential secret detected (github-pat)",

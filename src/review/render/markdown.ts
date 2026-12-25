@@ -1,19 +1,8 @@
-const CODE_SEGMENT = /(^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\2[`~]* *$|(?<![\\`])`[^`\n]+`(?!`))/m;
+const ZERO_WIDTH_SPACE = String.fromCodePoint(0x200b);
 const FENCE_LINE = /^ {0,3}(?:`{3,}|~{3,})/gm;
-const ZERO_WIDTH_SPACE = "\u{200b}";
-
-function escapeProse(text: string): string {
-  return text.replace(/<(?=[a-z/!?])/gi, "&lt;").replace(/@(?=\w)/g, `@${ZERO_WIDTH_SPACE}`);
-}
 
 export function escapeMarkdown(text: string): string {
-  let escaped = "";
-  let rest = text;
-  for (let match = CODE_SEGMENT.exec(rest); match !== null; match = CODE_SEGMENT.exec(rest)) {
-    escaped += escapeProse(rest.slice(0, match.index)) + match[0];
-    rest = rest.slice(match.index + match[0].length);
-  }
-  escaped += escapeProse(rest);
+  const escaped = text.replace(/<(?=[a-z/!?])|@(?=\w)/gi, (character) => character + ZERO_WIDTH_SPACE);
   const hasOpenFence = (escaped.match(FENCE_LINE)?.length ?? 0) % 2 === 1;
   return hasOpenFence ? `${escaped}\n\`\`\`` : escaped;
 }

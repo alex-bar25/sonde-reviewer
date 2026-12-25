@@ -10,7 +10,7 @@ import { blameFile, readRecentCommits, type Commit } from "./history.js";
 import { shareLanguage } from "./languages.js";
 import { findMergedSamples, selectMergedSampleSnippets } from "./merged-samples.js";
 import { selectRelatedTestSnippets } from "./related-tests.js";
-import { isContextCandidate, loadSourceFiles, parseSourceFile, readRegularFile } from "./source-files.js";
+import { isContextCandidate, loadSourceFiles, parseSourceFile, readContextFile } from "./source-files.js";
 import { loadSymbolExtractor, type SymbolExtractor } from "./symbols.js";
 
 interface CodebaseContextInput {
@@ -26,7 +26,6 @@ interface CodebaseContextOutcome {
 }
 
 const MAX_REPO_FILES = 5000;
-const PEM_HEADER = "-----BEGIN ";
 
 interface ChangedCode {
   readonly changedSymbols: readonly ChangedSymbol[];
@@ -53,7 +52,7 @@ async function analyzeChangedFiles(view: RepoView, changedSources: readonly Diff
   const calledNames: CalledName[] = [];
   const options = { repoPaths: view.sourcePaths, extract: view.extract };
   for (const file of changedSources) {
-    const source = await readRegularFile(view.cwd, file.path);
+    const source = await readContextFile(view.cwd, file.path);
     const parsed = source !== undefined ? parseSourceFile(file.path, source, options) : undefined;
     if (parsed !== undefined) {
       changedSymbols.push(
@@ -90,9 +89,8 @@ async function collectCoChangeSnippets(view: RepoView, history: RepoHistory): Pr
   const { cwd, signal, repoPaths } = view;
   const blamed = await Promise.all(
     findCoChangedFiles({ ...history, repoPaths }).map(async (file) => {
-      const source = await readRegularFile(cwd, file.path);
-      const isSafe = source !== undefined && !source.includes(PEM_HEADER);
-      return { file, lines: isSafe ? await blameFile({ cwd, ref: history.ref, signal }, file.path) : [] };
+      const isReadable = (await readContextFile(cwd, file.path)) !== undefined;
+      return { file, lines: isReadable ? await blameFile({ cwd, ref: history.ref, signal }, file.path) : [] };
     }),
   );
   return selectCoChangeSnippets(blamed);
@@ -106,7 +104,7 @@ async function collectMergedSampleSnippets(
   const options = { repoPaths: view.sourcePaths, extract: view.extract };
   const loaded = await Promise.all(
     findMergedSamples({ ...history, repoPaths: view.sourcePaths }).map(async (sample) => {
-      const source = await readRegularFile(view.cwd, sample.path);
+      const source = await readContextFile(view.cwd, sample.path);
       const file = source !== undefined ? parseSourceFile(sample.path, source, options) : undefined;
       return file !== undefined ? [{ sample, file }] : [];
     }),

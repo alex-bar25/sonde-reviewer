@@ -135,16 +135,18 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
   });
   logReviewProblems(result);
 
-  const comments = anchorFindings(files, result.findings).map(({ anchor, finding }) => ({
+  const anchored = anchorFindings(files, result.findings);
+  const comments = anchored.map(({ anchor, finding }) => ({
     ...anchor,
     body: renderInlineComment(finding),
   }));
   const isFirstReview = !ownReviews.reviewBodies.some((body) => body.includes(REVIEW_MARKER));
-  if (comments.length > 0 || isFirstReview) {
+  if (comments.length > 0 || isFirstReview || result.secretScanFailed) {
     const body = renderReviewBody({
       ...result,
+      findings: anchored.map(({ finding }) => finding),
       headSha: context.headSha,
-      reviewedPaths: files.map((file) => file.path),
+      changedPaths: files.map((file) => file.path),
       failedAgents: result.agentFailures.map((failure) => failure.role),
     });
     await githubClient.postReview(context, { body, comments }, signal);

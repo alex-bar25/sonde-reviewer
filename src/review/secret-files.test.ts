@@ -16,10 +16,16 @@ describe("isSecretFile", () => {
     expect(isSecretFile(filePath)).toBe(true);
   });
 
-  it.each([".env.example", "src/secret-files.ts", "src/credentials.py", "config/labels.json", "docs/keys.md"])(
-    "still allows %s",
-    (filePath) => {
-      expect(isSecretFile(filePath)).toBe(false);
-    },
-  );
+  it.each([
+    ".env.example",
+    "src/secret-files.ts",
+    "src/credentials.py",
+    "config/labels.json",
+    "docs/keys.md",
+    ".github/workflows/secrets.yml",
+    ".docker/entrypoint.sh",
+    "src/secret-santa.json",
+  ])("still allows %s", (filePath) => {
+    expect(isSecretFile(filePath)).toBe(false);
+  });
 });

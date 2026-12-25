@@ -33,5 +33,5 @@ export function renderInlineComment(finding: ReviewedFinding): string {
     ...(finding.fix !== null ? renderFix(finding.fix) : []),
     collapsible("🤖 Prompt for AI agents", fencedBlock("text", buildAgentPrompt([finding]))),
   ];
-  return `${joinWithinLimit(required, optional, MAX_COMMENT_LENGTH)}\n\n${findingMarker(finding.category)}`;
+  return `${joinWithinLimit(required, optional, MAX_COMMENT_LENGTH)}\n\n${findingMarker(finding)}`;
 }

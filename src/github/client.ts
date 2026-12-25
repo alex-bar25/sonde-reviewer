@@ -36,10 +36,11 @@ const reviewCommentsSchema = z.array(
   }),
 );
 
-const OWN_THREADS_QUERY = `
-  query ownThreads($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
+const OWN_REVIEWS_QUERY = `
+  query ownReviews($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
     repository(owner: $owner, name: $repo) {
       pullRequest(number: $number) {
+        reviews(first: 100) { nodes { viewerDidAuthor body } }
         reviewThreads(first: 100, after: $cursor) {
           nodes {
             path
@@ -55,24 +56,12 @@ const OWN_THREADS_QUERY = `
   }
 `;
 
-const OWN_REVIEWS_QUERY = `
-  query ownReviews($owner: String!, $repo: String!, $number: Int!, $cursor: String) {
-    repository(owner: $owner, name: $repo) {
-      pullRequest(number: $number) {
-        reviews(first: 100, after: $cursor) {
-          nodes { viewerDidAuthor body }
-          pageInfo { hasNextPage endCursor }
-        }
-      }
-    }
-  }
-`;
-
 const ownCommentSchema = z.object({ viewerDidAuthor: z.boolean(), body: z.string() });
 
-const threadsResponseSchema = z.object({
+const ownReviewsResponseSchema = z.object({
   repository: z.object({
     pullRequest: z.object({
+      reviews: z.object({ nodes: z.array(ownCommentSchema) }),
       reviewThreads: z.object({
         nodes: z.array(
           z.object({
@@ -86,10 +75,6 @@ const threadsResponseSchema = z.object({
       }),
     }),
   }),
-});
-
-const reviewsResponseSchema = z.object({
-  repository: z.object({ pullRequest: z.object({ reviews: z.object({ nodes: z.array(ownCommentSchema) }) }) }),
 });
 
 export interface OwnReviewThread {
@@ -273,12 +258,8 @@ export function createGitHubClient(token: string) {
       const variables = { owner: context.owner, repo: context.repo, number: context.number };
 
       return callGitHub("Failed to fetch earlier Sonde reviews", signal, async (options) => {
-        const [threadsResponse, reviewsResponse] = await Promise.all([
-          octokit.graphql.paginate<object>(OWN_THREADS_QUERY, { ...variables, ...options }),
-          octokit.graphql.paginate<object>(OWN_REVIEWS_QUERY, { ...variables, ...options }),
-        ]);
-        const { reviewThreads } = threadsResponseSchema.parse(threadsResponse).repository.pullRequest;
-        const { reviews } = reviewsResponseSchema.parse(reviewsResponse).repository.pullRequest;
+        const response = await octokit.graphql.paginate<object>(OWN_REVIEWS_QUERY, { ...variables, ...options });
+        const { reviews, reviewThreads } = ownReviewsResponseSchema.parse(response).repository.pullRequest;
 
         return {
           reviewBodies: reviews.nodes.filter((review) => review.viewerDidAuthor).map((review) => review.body),

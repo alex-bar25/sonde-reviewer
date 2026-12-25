@@ -20,6 +20,17 @@ index 1111111..2222222 100644
  }
 `;
 
+const PULL_CONTEXT = {
+  owner: "acme",
+  repo: "sonde",
+  number: 42,
+  title: "Loosen admin check",
+  description: "",
+  isDraft: false,
+  headSha: "abc123def456",
+  baseSha: "base000",
+};
+
 const server = setupServer();
 
 beforeAll(() => {
@@ -155,20 +166,24 @@ describe("review pipeline integration", () => {
       maxComments: 10,
     });
 
-    const comments = anchorFindings(files, result.findings);
-    await githubClient.postInlineComments(context, comments);
+    const comments = anchorFindings(files, result.findings).map(({ anchor, finding }) => ({
+      ...anchor,
+      body: finding.title,
+    }));
+    await githubClient.postReview(context, { body: "Summary", comments });
 
     expect(result.findings[0]?.confidence).toBe(98);
     expect(result.usage).toEqual({ inputTokens: 530, outputTokens: 140 });
     expect(postedBody).toEqual({
       commit_id: "abc123def456",
       event: "COMMENT",
+      body: "Summary",
       comments: [
         {
           path: "src/auth.ts",
           line: 2,
           side: "RIGHT",
-          body: '**[CRITICAL] Auth bypass via substring match**\n\nUse strict equality (`role === "admin"`) instead of `includes`.',
+          body: "Auth bypass via substring match",
         },
       ],
     });
@@ -243,69 +258,64 @@ describe("review pipeline integration", () => {
       judgePrompt,
     });
 
-    const comments = anchorFindings(files, result.findings);
-    await githubClient.postInlineComments(context, comments);
+    const comments = anchorFindings(files, result.findings).map(({ anchor, finding }) => ({
+      ...anchor,
+      body: finding.title,
+    }));
+    await githubClient.postReview(context, { body: "Summary", comments });
 
     expect(result.agentFailures).toHaveLength(1);
     expect(result.agentFailures[0]?.role).toBe("backend");
     expect(postedBody).toEqual({
       commit_id: "def789",
       event: "COMMENT",
+      body: "Summary",
       comments: [
         {
           path: "src/auth.ts",
           line: 2,
           side: "RIGHT",
-          body: "**[CRITICAL] Auth bypass**\n\nUse strict equality.",
+          body: "Auth bypass",
         },
       ],
     });
   });
 
-  it("does not call GitHub createReview when no comments survive scoring and anchoring", async () => {
-    let reviewPosted = false;
-
+  it("reads only Sonde's own review threads and reviews, across pages", async () => {
+    const thread = (path: string, viewerDidAuthor: boolean) => ({
+      path,
+      startLine: null,
+      line: 4,
+      isOutdated: false,
+      comments: { nodes: [{ viewerDidAuthor, body: `About ${path}` }] },
+    });
+    const pages = [[thread("src/a.ts", true), thread("src/spoofed.ts", false)], [thread("src/b.ts", true)]];
     server.use(
-      http.get("https://api.github.com/repos/acme/sonde/pulls/7", ({ request }) => {
-        const accept = request.headers.get("accept") ?? "";
-        if (accept.includes("diff")) {
-          return new HttpResponse("", { status: 200 });
-        }
-        return HttpResponse.json({
-          title: "Empty diff",
-          body: null,
-          draft: false,
-          head: { sha: "000111" },
-          base: { sha: "base111" },
-        });
-      }),
-      http.post("https://api.github.com/repos/acme/sonde/pulls/7/reviews", () => {
-        reviewPosted = true;
-        return HttpResponse.json({ id: 1 }, { status: 200 });
+      http.post("https://api.github.com/graphql", async ({ request }) => {
+        const isLastPage = (await request.text()).includes('"cursor":"next"');
+        const pullRequest = {
+          reviews: {
+            nodes: [
+              { viewerDidAuthor: true, body: "Mine" },
+              { viewerDidAuthor: false, body: "Theirs" },
+            ],
+          },
+          reviewThreads: {
+            nodes: pages[isLastPage ? 1 : 0],
+            pageInfo: { hasNextPage: !isLastPage, endCursor: isLastPage ? null : "next" },
+          },
+        };
+        return HttpResponse.json({ data: { repository: { pullRequest } } });
       }),
     );
 
-    const githubClient = createGitHubClient("ghs_fake_token");
-    const { context, files } = await githubClient.fetchPullRequest("acme", "sonde", 7);
+    const ownReviews = await createGitHubClient("ghs_fake_token").fetchOwnReviews(PULL_CONTEXT);
 
-    const provider = new FakeLlmProvider([]);
-    const [agentPrompts, judgePrompt] = await Promise.all([loadAgentPrompts(), loadPrompt("judge")]);
-    const result = await reviewPullRequest({
-      provider,
-      review: {
-        title: context.title,
-        description: context.description,
-        files,
-      },
-      agentPrompts,
-      judgePrompt,
-    });
-
-    const comments = anchorFindings(files, result.findings);
-    await githubClient.postInlineComments(context, comments);
-
-    expect(reviewPosted).toBe(false);
-    expect(provider.calls).toHaveLength(0);
+    expect(ownReviews.reviewBodies).toEqual(["Mine"]);
+    expect(ownReviews.threads).toEqual([
+      { path: "src/a.ts", startLine: null, line: 4, isOutdated: false, body: "About src/a.ts" },
+      { path: "src/b.ts", startLine: null, line: 4, isOutdated: false, body: "About src/b.ts" },
+    ]);
   });
 
   it("throws GitHubError with HTTP status when GitHub rejects the request", async () => {

@@ -15,6 +15,7 @@ export interface SourceFile {
 }
 
 const MAX_SOURCE_BYTES = 256 * 1024;
+const PRIVATE_KEY_HEADER = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 const TEST_FILE_PATTERNS = [
   "**/*.{test,spec}.*",
   "**/{test,tests,__tests__,spec}/**",
@@ -41,7 +42,7 @@ async function openWithoutFollowingLinks(absolutePath: string): Promise<FileHand
   }
 }
 
-export async function readRegularFile(cwd: string, filePath: string): Promise<string | undefined> {
+export async function readContextFile(cwd: string, filePath: string): Promise<string | undefined> {
   const handle = await openWithoutFollowingLinks(path.join(cwd, filePath));
   if (handle === undefined) {
     return undefined;
@@ -51,7 +52,8 @@ export async function readRegularFile(cwd: string, filePath: string): Promise<st
     if (!info.isFile() || info.size > MAX_SOURCE_BYTES) {
       return undefined;
     }
-    return await handle.readFile("utf8");
+    const source = await handle.readFile("utf8");
+    return PRIVATE_KEY_HEADER.test(source) ? undefined : source;
   } finally {
     await handle.close();
   }
@@ -82,7 +84,7 @@ export async function loadSourceFiles(input: LoadSourceFilesInput): Promise<Sour
   const sourceFiles: SourceFile[] = [];
   for (const filePath of input.paths) {
     input.signal?.throwIfAborted();
-    const source = await readRegularFile(input.cwd, filePath);
+    const source = await readContextFile(input.cwd, filePath);
     if (source === undefined || !names.some((name) => source.includes(name))) {
       continue;
     }

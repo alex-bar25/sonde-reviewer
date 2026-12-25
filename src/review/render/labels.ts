@@ -8,6 +8,7 @@ const SEVERITY_LABELS: Readonly<Record<Severity, string>> = {
 };
 
 const CATEGORY_LABELS: Readonly<Record<Category, string>> = {
+  secret: "🔑 Secret",
   security: "🔒 Security",
   logic: "🐛 Logic",
   concurrency: "🔀 Concurrency",

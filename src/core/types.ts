@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-const severitySchema = z.enum(["critical", "high", "medium", "low"]);
+export const severitySchema = z.enum(["critical", "high", "medium", "low"]);
 export type Severity = z.infer<typeof severitySchema>;
 
 export const SEVERITY_RANK: Readonly<Record<Severity, number>> = {
@@ -11,6 +11,7 @@ export const SEVERITY_RANK: Readonly<Record<Severity, number>> = {
 };
 
 export const categorySchema = z.enum([
+  "secret",
   "security",
   "logic",
   "concurrency",

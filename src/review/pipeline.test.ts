@@ -145,7 +145,9 @@ describe("reviewPullRequest", () => {
       scoredFindings: [],
       usage: { inputTokens: 190, outputTokens: 20 },
       agentFailures: [],
-      codebaseContextOmitted: false,
+      secretScanFailed: false,
+      overLimit: [],
+      repeatedCount: 0,
       staticToolReports: [],
     });
     expect(judgeProvider.calls).toHaveLength(0);
@@ -402,36 +404,12 @@ describe("reviewPullRequest", () => {
   it.each([
     { status: "is missing", notFound: true, timedOut: false },
     { status: "times out", notFound: false, timedOut: true },
-  ])("leaves codebase context out of every prompt when gitleaks $status", async ({ notFound, timedOut }) => {
-    const snippet = { path: "src/other.ts", startLine: 1, content: "outsideTheDiff();", reason: "Calls find." };
-    const provider = new FakeLlmProvider([
-      {
-        kind: "output",
-        value: {
-          findings: [
-            {
-              file: "src/users.ts",
-              line: 2,
-              severity: "high",
-              category: "logic",
-              endLine: null,
-              suggestion: null,
-              title: "SQL injection",
-              body: "Use parameters.",
-            },
-          ],
-        },
-      },
-      { kind: "output", value: { findings: [] } },
-      {
-        kind: "output",
-        value: { verdicts: [{ index: 0, score: 90, reason: "Confirmed.", suggestionIsCorrect: false }] },
-      },
-    ]);
+  ])("sends nothing to the model when gitleaks $status", async ({ notFound, timedOut }) => {
+    const provider = new FakeLlmProvider([]);
 
     const result = await reviewPullRequest({
       provider,
-      review: { ...SAMPLE_REVIEW, codebaseContext: [snippet] },
+      review: SAMPLE_REVIEW,
       agentPrompts: AGENT_PROMPTS,
       judgePrompt: "Judge",
       staticAnalysis: {
@@ -445,10 +423,49 @@ describe("reviewPullRequest", () => {
       },
     });
 
-    expect(provider.calls).toHaveLength(3);
-    expect(provider.calls.filter((call) => call.prompt.includes("outsideTheDiff"))).toEqual([]);
-    expect(result.codebaseContextOmitted).toBe(true);
-    expect(result.findings).toHaveLength(1);
+    expect(provider.calls).toEqual([]);
+    expect(result.secretScanFailed).toBe(true);
+    expect(result.findings).toEqual([]);
+    expect(result.usage).toEqual({ inputTokens: 0, outputTokens: 0 });
+  });
+
+  it("sets aside findings that an earlier comment covers", async () => {
+    const finding = {
+      file: "src/users.ts",
+      line: 2,
+      endLine: null,
+      severity: "critical",
+      category: "security",
+      title: "SQL injection",
+      body: "Use parameters.",
+      suggestion: "  return db.query(sql, [id]);",
+    };
+    const provider = new FakeLlmProvider([
+      { kind: "output", value: { findings: [finding, { ...finding, line: 3, category: "logic", title: "Noise" }] } },
+      { kind: "output", value: { findings: [] } },
+      {
+        kind: "output",
+        value: {
+          verdicts: [
+            { index: 0, score: 95, reason: "Confirmed.", suggestionIsCorrect: true },
+            { index: 1, score: 90, reason: "Confirmed.", suggestionIsCorrect: false },
+          ],
+        },
+      },
+    ]);
+
+    const result = await reviewPullRequest({
+      provider,
+      review: SAMPLE_REVIEW,
+      agentPrompts: AGENT_PROMPTS,
+      judgePrompt: "Judge",
+      previousFindings: [
+        { path: "src/users.ts", startLine: 1, endLine: 1, category: "security", severity: "critical" },
+      ],
+    });
+
+    expect(result.repeatedCount).toBe(1);
+    expect(result.findings.map(({ title, fix }) => ({ title, fix }))).toEqual([{ title: "Noise", fix: null }]);
   });
 
   it("keeps codebase context when the gitleaks scan succeeds", async () => {
@@ -477,7 +494,7 @@ describe("reviewPullRequest", () => {
 
     expect(binaries.toSorted()).toEqual(["/tools/gitleaks", "semgrep"]);
     expect(provider.calls.every((call) => call.prompt.includes("outsideTheDiff"))).toBe(true);
-    expect(result.codebaseContextOmitted).toBe(false);
+    expect(result.secretScanFailed).toBe(false);
   });
 
   it("leaves ignored files such as lockfiles out of the judge prompt", async () => {
@@ -632,7 +649,7 @@ describe("reviewPullRequest", () => {
               file: "src/config.ts",
               line: 1,
               severity: "critical",
-              category: "logic",
+              category: "security",
               endLine: null,
               suggestion: null,
               title: "Hardcoded token",

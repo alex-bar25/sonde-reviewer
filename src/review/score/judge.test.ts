@@ -101,6 +101,33 @@ describe("createJudgeScorer", () => {
     expect(provider.calls[0]?.prompt).toContain("<candidate_findings>");
   });
 
+  it("keeps a suggested fix only when the judge confirms it", async () => {
+    const provider = new FakeLlmProvider([
+      {
+        kind: "output",
+        value: {
+          verdicts: [
+            { index: 0, score: 90, reason: "Confirmed.", suggestionIsCorrect: true },
+            { index: 1, score: 90, reason: "Confirmed.", suggestionIsCorrect: false },
+          ],
+        },
+      },
+    ]);
+    const scorer = createJudgeScorer({ provider, systemPrompt: "Judge prompt" });
+
+    const output = await scorer.score({
+      review: SAMPLE_REVIEW,
+      candidates: [
+        { finding: { ...FIRST_FINDING, suggestion: "good fix" } },
+        { finding: { ...SECOND_FINDING, endLine: 3, suggestion: "bad fix" } },
+      ],
+    });
+
+    expect(output.findings.map((finding) => finding.suggestion)).toEqual(["good fix", null]);
+    expect(provider.calls[0]?.prompt).toContain("Suggested replacement:\ngood fix");
+    expect(provider.calls[0]?.prompt).toContain("src/users.ts:L1-L3");
+  });
+
   it("skips calling the provider when there are no candidate findings", async () => {
     const provider = new FakeLlmProvider([]);
     const scorer = createJudgeScorer({ provider, systemPrompt: "Judge prompt" });

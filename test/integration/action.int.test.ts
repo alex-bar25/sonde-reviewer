@@ -22,13 +22,18 @@ index 1111111..2222222 100644
 let workDir: string;
 let isDraft = false;
 let llmRequests: string[] = [];
-let postedReviews: unknown[] = [];
+interface PostedReview {
+  readonly body: string;
+  readonly comments: readonly { readonly path: string; readonly line: number; readonly body: string }[];
+}
+
+let postedReviews: PostedReview[] = [];
 let runAction: () => Promise<void>;
 
 function llmAnswer(requestBody: string): unknown {
   if (requestBody.includes("adversarial code review judge")) {
     return {
-      verdicts: [{ index: 0, score: 92, reason: "The caller passes milliseconds.", suggestionIsCorrect: false }],
+      verdicts: [{ index: 0, score: 92, reason: "The caller passes milliseconds.", suggestionIsCorrect: true }],
     };
   }
   const finding = {
@@ -37,7 +42,7 @@ function llmAnswer(requestBody: string): unknown {
     severity: "high",
     category: "logic",
     endLine: null,
-    suggestion: null,
+    suggestion: "  return seconds;",
     title: "Unit change",
     body: "Callers pass ms.",
   };
@@ -70,8 +75,24 @@ const server = setupServer(
   ),
   http.get("https://api.github.com/repos/acme/shop/pulls", () => HttpResponse.json([])),
   http.get("https://api.github.com/repos/acme/shop/pulls/comments", () => HttpResponse.json([])),
+  http.post("https://api.github.com/graphql", () => {
+    const threads = postedReviews.flatMap((review) =>
+      review.comments.map(({ path: filePath, line, body }) => ({
+        path: filePath,
+        startLine: null,
+        line,
+        isOutdated: false,
+        comments: { nodes: [{ viewerDidAuthor: true, body }] },
+      })),
+    );
+    const pullRequest = {
+      reviews: { nodes: postedReviews.map(({ body }) => ({ viewerDidAuthor: true, body })) },
+      reviewThreads: { nodes: threads, pageInfo: { hasNextPage: false, endCursor: null } },
+    };
+    return HttpResponse.json({ data: { repository: { pullRequest } } });
+  }),
   http.post(`${PULL_URL}/reviews`, async ({ request }) => {
-    postedReviews.push(await request.json());
+    postedReviews.push((await request.json()) as PostedReview);
     return HttpResponse.json({ id: 1 });
   }),
   http.post("https://llm.test/v1/chat/completions", async ({ request }) => {
@@ -156,15 +177,36 @@ describe("runAction", () => {
     expect(llmRequests.filter((body) => /"(exclusiveMinimum|maximum|minLength)"/.test(body))).toEqual([]);
     expect(llmRequests.filter((body) => body.includes("Delays are in milliseconds."))).toHaveLength(3);
     expect(llmRequests.filter((body) => body.includes("scheduleRetry(5000)"))).toHaveLength(3);
-    expect(postedReviews).toEqual([
-      {
-        commit_id: "headsha",
-        event: "COMMENT",
-        comments: [
-          { path: "src/retry.ts", line: 2, side: "RIGHT", body: "**[HIGH] Unit change**\n\nCallers pass ms." },
-        ],
-      },
-    ]);
+    expect(postedReviews).toHaveLength(1);
+    expect(postedReviews[0]).toMatchObject({
+      commit_id: "headsha",
+      event: "COMMENT",
+      comments: [{ path: "src/retry.ts", line: 2, side: "RIGHT" }],
+    });
+    expect(postedReviews[0]?.body).toContain("**Actionable comments posted: 1**");
+    expect(postedReviews[0]?.comments[0]?.body).toContain("```suggestion\n  return seconds;\n```");
+  });
+
+  it("stays quiet on the next run when it finds the same problem again", async () => {
+    await runAction();
+    await runAction();
+
+    expect(llmRequests).toHaveLength(6);
+    expect(postedReviews).toHaveLength(1);
+  }, 20_000);
+
+  it("posts a caution and fails without calling the model when the secret scan breaks", async () => {
+    const gitleaks = `cache/gitleaks/8.30.1/${process.arch}/gitleaks`;
+    const workingScript = await readFile(path.join(workDir, gitleaks), "utf8");
+    await writeFakeTool(gitleaks, "echo broken >&2; exit 2");
+
+    await expect(runAction()).rejects.toThrow("the secret scan did not finish");
+
+    expect(llmRequests).toEqual([]);
+    expect(postedReviews).toHaveLength(1);
+    expect(postedReviews[0]?.body).toContain("**Review stopped.**");
+    expect(postedReviews[0]?.body).not.toContain("broken");
+    await writeWorkFile(gitleaks, workingScript);
   });
 
   it("scans for secrets with the gitleaks rules from the base commit", async () => {

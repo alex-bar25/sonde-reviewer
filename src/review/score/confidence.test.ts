@@ -152,7 +152,9 @@ describe("selectFindings", () => {
   });
 
   it("sets aside findings that an earlier comment already covers, before counting towards the limit", () => {
-    const previousFindings = [{ path: "a.ts", startLine: 10, endLine: 12, category: "logic" as const }];
+    const previousFindings = [
+      { path: "a.ts", startLine: 10, endLine: 12, category: "logic" as const, severity: "medium" as const },
+    ];
     const findings = [
       makeFinding({ file: "a.ts", line: 15, title: "moved a little", confidence: 99 }),
       makeFinding({ file: "a.ts", line: 16, title: "too far away", confidence: 90 }),
@@ -165,5 +167,22 @@ describe("selectFindings", () => {
     expect(result.repeated.map((finding) => finding.title)).toEqual(["moved a little"]);
     expect(result.selected.map((finding) => finding.title)).toEqual(["too far away", "other category"]);
     expect(result.overLimit.map((finding) => finding.title)).toEqual(["other file"]);
+  });
+
+  it("still reports a worse problem or another leaked secret next to an earlier comment", () => {
+    const previousFindings = [
+      { path: "a.ts", startLine: 10, endLine: 10, category: "security" as const, severity: "low" as const },
+      { path: "a.ts", startLine: 20, endLine: 20, category: "secret" as const, severity: "critical" as const },
+    ];
+    const findings = [
+      makeFinding({ file: "a.ts", line: 10, category: "security", severity: "critical", title: "worse" }),
+      makeFinding({ file: "a.ts", line: 21, category: "secret", severity: "critical", title: "second key" }),
+      makeFinding({ file: "a.ts", line: 20, category: "secret", severity: "critical", title: "first key" }),
+    ];
+
+    const result = selectFindings(findings, { minConfidence: 70, maxComments: 5, previousFindings });
+
+    expect(result.selected.map((finding) => finding.title)).toEqual(["worse", "second key"]);
+    expect(result.repeated.map((finding) => finding.title)).toEqual(["first key"]);
   });
 });

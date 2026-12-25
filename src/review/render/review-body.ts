@@ -1,4 +1,5 @@
 import type { ReviewedFinding, TokenUsage } from "../../core/types.js";
+import { isSecretFile } from "../secret-files.js";
 import type { StaticToolReport } from "../security/exec.js";
 import { buildAgentPrompt } from "./agent-prompt.js";
 import { describeLines, renderBadges } from "./labels.js";
@@ -7,7 +8,7 @@ import { REVIEW_MARKER } from "./markers.js";
 
 export interface ReviewSummary {
   readonly headSha: string;
-  readonly reviewedPaths: readonly string[];
+  readonly changedPaths: readonly string[];
   readonly findings: readonly ReviewedFinding[];
   readonly overLimit: readonly ReviewedFinding[];
   readonly repeatedCount: number;
@@ -27,6 +28,11 @@ const SCAN_FAILED_NOTICE = alertBox(
   "**Review stopped.** The secret scan did not finish, so no code was sent to the model. See the Action log for the cause.",
 );
 
+function renderPath(path: string): string {
+  const note = isSecretFile(path) ? " (not sent to the model, it may hold secrets)" : "";
+  return `\`${path.replace(/[`\r\n]/g, "")}\`${note}`;
+}
+
 function renderFailedAgents(roles: readonly string[]): string {
   return alertBox(
     "CAUTION",
@@ -44,15 +50,15 @@ function renderOverLimit(findings: readonly ReviewedFinding[]): string {
 }
 
 function renderReviewInfo(summary: ReviewSummary): string {
-  const paths = summary.reviewedPaths.slice(0, MAX_LISTED_PATHS);
-  const hiddenPaths = summary.reviewedPaths.length - paths.length;
+  const paths = summary.changedPaths.slice(0, MAX_LISTED_PATHS);
+  const hiddenPaths = summary.changedPaths.length - paths.length;
   const facts = [
     `- **Commit:** ${summary.headSha.slice(0, 7)}`,
     ...summary.staticToolReports.map((report) => `- **${report.tool}:** ${TOOL_STATUS[report.status]}`),
     `- **Tokens:** ${String(summary.usage.inputTokens)} in, ${String(summary.usage.outputTokens)} out`,
     ...(summary.repeatedCount > 0 ? [`- **Already reported earlier:** ${String(summary.repeatedCount)}`] : []),
-    `- **Files in this PR (${String(summary.reviewedPaths.length)}):**`,
-    ...paths.map((path) => `  - \`${path.replace(/[`\r\n]/g, "")}\``),
+    `- **Files in this PR (${String(summary.changedPaths.length)}):**`,
+    ...paths.map((path) => `  - ${renderPath(path)}`),
     ...(hiddenPaths > 0 ? [`  - and ${String(hiddenPaths)} more`] : []),
   ];
   return `---\n\n${collapsible("ℹ️ Review info", facts.join("\n"))}`;
