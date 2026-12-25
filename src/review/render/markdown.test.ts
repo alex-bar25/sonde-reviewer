@@ -5,12 +5,15 @@ import { escapeMarkdown, fencedBlock, joinWithinLimit } from "./markdown.js";
 const FENCE = "```";
 
 describe("escapeMarkdown", () => {
-  it("neutralizes HTML tags, comments, and mentions but leaves comparisons alone", async () => {
+  it("neutralizes HTML tags, comments, mentions, and images but leaves comparisons alone", async () => {
     const part = fc.constantFrom(
       "</details>",
       "<img src=x>",
       "<!-- sonde:finding -->",
       "@octocat",
+      "&#64;octocat",
+      "&commat;octocat",
+      "![x](https://example.test/pixel.png?d=1)",
       "`",
       FENCE,
       "\n",
@@ -18,10 +21,12 @@ describe("escapeMarkdown", () => {
     );
     await fc.assert(
       fc.property(fc.array(part, { maxLength: 12 }), (parts) => {
-        expect(escapeMarkdown(parts.join(""))).not.toMatch(/<[a-z/!?]|@\w/i);
+        expect(escapeMarkdown(parts.join(""))).not.toMatch(/<[a-z/!?]|@\w|&#|&commat;|!\[/i);
       }),
     );
-    expect(escapeMarkdown("if a < b, use `x`")).toBe("if a < b, use `x`");
+    expect(escapeMarkdown("if a < b && !ok, use `x` [docs](https://example.test)")).toBe(
+      "if a < b && !ok, use `x` [docs](https://example.test)",
+    );
   });
 
   it("closes a fence that was left open so it cannot swallow the rest of the comment", () => {

@@ -2,7 +2,10 @@ const ZERO_WIDTH_SPACE = String.fromCodePoint(0x200b);
 const FENCE_LINE = /^ {0,3}(?:`{3,}|~{3,})/gm;
 
 export function escapeMarkdown(text: string): string {
-  const escaped = text.replace(/<(?=[a-z/!?])|@(?=\w)/gi, (character) => character + ZERO_WIDTH_SPACE);
+  const escaped = text.replace(
+    /<(?=[a-z/!?])|@(?=\w)|&(?=#|commat;)|!(?=\[)/gi,
+    (character) => character + ZERO_WIDTH_SPACE,
+  );
   const hasOpenFence = (escaped.match(FENCE_LINE)?.length ?? 0) % 2 === 1;
   return hasOpenFence ? `${escaped}\n\`\`\`` : escaped;
 }
