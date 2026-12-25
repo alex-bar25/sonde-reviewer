@@ -14,7 +14,10 @@ const JAVASCRIPT_DEFINITIONS = `
 (function_declaration name: (identifier) @name) @definition
 (generator_function_declaration name: (identifier) @name) @definition
 (class_declaration name: (_) @name) @definition
-(method_definition name: (property_identifier) @name) @definition
+((method_definition name: (property_identifier) @name) @definition (#not-eq? @name "constructor"))
+(class_declaration name: (_) @name
+  body: (class_body (method_definition name: (property_identifier) @constructor) @definition)
+  (#eq? @constructor "constructor"))
 (variable_declarator name: (identifier) @name value: [(arrow_function) (function_expression)]) @definition
 `;
 
@@ -71,8 +74,11 @@ export const LANGUAGE_PATTERNS: Readonly<Record<GrammarName, LanguagePatterns>> 
   },
   python: {
     definitions: `
-(function_definition name: (identifier) @name) @definition
+((function_definition name: (identifier) @name) @definition (#not-eq? @name "__init__"))
 (class_definition name: (identifier) @name) @definition
+(class_definition name: (identifier) @name
+  body: (block (function_definition name: (identifier) @constructor) @definition)
+  (#eq? @constructor "__init__"))
 `,
     references: `
 (call function: (identifier) @call)
@@ -116,9 +122,12 @@ export const LANGUAGE_PATTERNS: Readonly<Record<GrammarName, LanguagePatterns>> 
   },
   ruby: {
     definitions: `
-(method name: (_) @name) @definition
+((method name: (_) @name) @definition (#not-eq? @name "initialize"))
 (singleton_method name: (_) @name) @definition
 (class name: (constant) @name) @definition
+(class name: (constant) @name
+  body: (body_statement (method name: (identifier) @constructor) @definition)
+  (#eq? @constructor "initialize"))
 (module name: (constant) @name) @definition
 `,
     references: `
@@ -133,7 +142,10 @@ export const LANGUAGE_PATTERNS: Readonly<Record<GrammarName, LanguagePatterns>> 
   },
   rust: {
     definitions: `
-(function_item name: (identifier) @name) @definition
+((function_item name: (identifier) @name) @definition (#not-eq? @name "new"))
+(impl_item type: [(type_identifier) @name (generic_type type: (type_identifier) @name)]
+  body: (declaration_list (function_item name: (identifier) @constructor) @definition)
+  (#eq? @constructor "new"))
 (struct_item name: (type_identifier) @name) @definition
 (enum_item name: (type_identifier) @name) @definition
 (trait_item name: (type_identifier) @name) @definition
@@ -142,6 +154,10 @@ export const LANGUAGE_PATTERNS: Readonly<Record<GrammarName, LanguagePatterns>> 
 (call_expression function: (identifier) @call)
 (call_expression function: (field_expression field: (field_identifier) @member))
 (call_expression function: (scoped_identifier name: (identifier) @member))
+((scoped_identifier
+  path: [(identifier) @new (scoped_identifier name: (identifier) @new) (generic_type type: (type_identifier) @new)]
+  name: (identifier) @constructor)
+  (#eq? @constructor "new"))
 (struct_expression name: (type_identifier) @new)
 `,
     testCases: `
@@ -153,8 +169,11 @@ export const LANGUAGE_PATTERNS: Readonly<Record<GrammarName, LanguagePatterns>> 
   php: {
     definitions: `
 (function_definition name: (name) @name) @definition
-(method_declaration name: (name) @name) @definition
+((method_declaration name: (name) @name) @definition (#not-eq? @name "__construct"))
 (class_declaration name: (name) @name) @definition
+(class_declaration name: (name) @name
+  body: (declaration_list (method_declaration name: (name) @constructor) @definition)
+  (#eq? @constructor "__construct"))
 (interface_declaration name: (name) @name) @definition
 (trait_declaration name: (name) @name) @definition
 `,

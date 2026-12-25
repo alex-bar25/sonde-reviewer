@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { selectCallSiteSnippets } from "./call-sites.js";
 import { selectCallerSnippets } from "./callers.js";
 import type { SourceFile } from "./source-files.js";
-import type { FileSymbols } from "./symbols.js";
+import { loadSymbolExtractor, type FileSymbols } from "./symbols.js";
 
 function sourceFile(
   path: string,
@@ -58,6 +58,31 @@ describe("selectCallerSnippets", () => {
       [57, "line 63"],
       [87, "line 93"],
     ]);
+  });
+
+  it("finds the callers of a changed Rust constructor and not those of other types", async () => {
+    const extract = await loadSymbolExtractor(["src/orders.rs"]);
+    const parse = (path: string, source: string): SourceFile => ({
+      path,
+      source,
+      symbols: extract(path, source) ?? { definitions: [], references: [], imports: [], testCases: [] },
+      imports: new Map(),
+    });
+    const orders = parse("src/orders.rs", "struct Orders;\nimpl Orders {\n  fn new() -> Self { Orders }\n}");
+    const changed = orders.symbols.definitions.filter((definition) => definition.startLine === 3);
+
+    const snippets = selectCallerSnippets({
+      changedSymbols: changed.map(({ name }) => ({ name, path: orders.path })),
+      candidates: [
+        orders,
+        parse("src/a.rs", "fn a() { Vec::new(); }"),
+        parse("src/b.rs", "fn b() { Orders::new(); }"),
+        parse("src/c.rs", "fn c() { HashMap::new(); }"),
+      ],
+      visibleLines: new Map(),
+    });
+
+    expect(snippets.map((snippet) => snippet.path)).toEqual(["src/b.rs"]);
   });
 
   it("clips the window at the start and end of the file", () => {

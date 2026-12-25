@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { shareLanguage } from "./languages.js";
-import { loadSymbolExtractor, type SymbolReference } from "./symbols.js";
+import { loadSymbolExtractor, type SymbolDefinition, type SymbolReference } from "./symbols.js";
 
 interface LanguageCase {
   readonly file: string;
@@ -124,6 +124,72 @@ const CASES: readonly LanguageCase[] = [
   },
 ];
 
+interface ConstructorCase {
+  readonly file: string;
+  readonly source: readonly string[];
+  readonly definitions: readonly string[];
+  readonly calls: string;
+  readonly references: readonly string[];
+}
+
+const CONSTRUCTOR_CASES: readonly ConstructorCase[] = [
+  {
+    file: "orders.py",
+    source: ["class Orders:", "    def __init__(self, repo):", "        self.repo = repo"],
+    definitions: ["Orders:1-3", "Orders:2-3"],
+    calls: "Orders(repo)",
+    references: ["call Orders:1"],
+  },
+  {
+    file: "orders.ts",
+    source: ["class Orders<T> {", "  constructor(private repo: Repo) {}", "}"],
+    definitions: ["Orders:1-3", "Orders:2-2"],
+    calls: "new Orders(repo)",
+    references: ["new Orders:1"],
+  },
+  {
+    file: "orders.js",
+    source: ["class Orders {", "  constructor(repo) {}", "}"],
+    definitions: ["Orders:1-3", "Orders:2-2"],
+    calls: "new Orders(repo)",
+    references: ["new Orders:1"],
+  },
+  {
+    file: "orders.rb",
+    source: ["class Orders", "  def initialize(repo)", "  end", "end"],
+    definitions: ["Orders:1-4", "Orders:2-3"],
+    calls: "Orders.new(repo)",
+    references: ["member new:1", "new Orders:1"],
+  },
+  {
+    file: "Orders.php",
+    source: ["<?php", "class Orders {", "  public function __construct($repo) {}", "}"],
+    definitions: ["Orders:2-4", "Orders:3-3"],
+    calls: "<?php new Orders($repo);",
+    references: ["new Orders:1"],
+  },
+  {
+    file: "orders.rs",
+    source: ["impl Orders {", "  fn new() {}", "}", "impl<T> Queue<T> {", "  fn new() {}", "}"],
+    definitions: ["Orders:2-2", "Queue:5-5"],
+    calls: "fn f() { Orders::new(); shop::Orders::new(); Queue::<u8>::new(); Vec::new(); }",
+    references: [
+      "member new:1",
+      "member new:1",
+      "member new:1",
+      "member new:1",
+      "new Orders:1",
+      "new Orders:1",
+      "new Queue:1",
+      "new Vec:1",
+    ],
+  },
+];
+
+function describeDefinition({ name, startLine, endLine }: SymbolDefinition): string {
+  return `${name}:${String(startLine)}-${String(endLine)}`;
+}
+
 function describeReference({ kind, name, line }: SymbolReference): string {
   return `${kind} ${name}:${String(line)}`;
 }
@@ -133,13 +199,20 @@ describe("language support", () => {
     const extract = await loadSymbolExtractor([example.file]);
     const symbols = extract(example.file, example.source.join("\n"));
 
-    expect(
-      symbols?.definitions.map(({ name, startLine, endLine }) => `${name}:${String(startLine)}-${String(endLine)}`),
-    ).toEqual(example.definitions);
+    expect(symbols?.definitions.map(describeDefinition)).toEqual(example.definitions);
     expect(symbols?.references.map(describeReference).toSorted()).toEqual(example.references.toSorted());
     expect(symbols?.testCases.map(({ startLine, endLine }) => `${String(startLine)}-${String(endLine)}`)).toEqual(
       example.testCases,
     );
+  });
+
+  it.each(CONSTRUCTOR_CASES)("names a constructor in $file after the type its callers name", async (example) => {
+    const extract = await loadSymbolExtractor([example.file]);
+    const definitions = extract(example.file, example.source.join("\n"))?.definitions ?? [];
+    const references = extract(example.file, example.calls)?.references ?? [];
+
+    expect(definitions.map(describeDefinition)).toEqual(example.definitions);
+    expect(references.map(describeReference).toSorted()).toEqual(example.references);
   });
 
   it("reads only the languages it was loaded for", async () => {
