@@ -146,7 +146,7 @@ export async function runAction(signal?: AbortSignal): Promise<void> {
       ...result,
       findings: anchored.map(({ finding }) => finding),
       headSha: context.headSha,
-      changedPaths: files.map((file) => file.path),
+      files,
       failedAgents: result.agentFailures.map((failure) => failure.role),
     });
     await githubClient.postReview(context, { body, comments }, signal);

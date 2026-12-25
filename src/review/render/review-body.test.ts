@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { ReviewedFinding } from "../../core/types.js";
+import type { DiffFile, ReviewedFinding } from "../../core/types.js";
 import { renderReviewBody, type ReviewSummary } from "./review-body.js";
 
 const FINDING: ReviewedFinding = {
@@ -15,9 +15,13 @@ const FINDING: ReviewedFinding = {
   fix: null,
 };
 
+function changedFile(path: string, previousPath: string | null = null): DiffFile {
+  return { path, previousPath, status: "modified", hunks: [] };
+}
+
 const SUMMARY: ReviewSummary = {
   headSha: "abc123def456",
-  changedPaths: ["src/retry.ts", ".env"],
+  files: [changedFile("src/retry.ts"), changedFile("config.txt", ".env")],
   findings: [FINDING],
   overLimit: [],
   repeatedCount: 0,
@@ -61,7 +65,7 @@ describe("renderReviewBody", () => {
       - **Tokens:** 1200 in, 300 out
       - **Files in this PR (2):**
         - \`src/retry.ts\`
-        - \`.env\` (not sent to the model, it may hold secrets)
+        - \`config.txt\` (not sent to the model, it may hold secrets)
 
       </details>
 
@@ -130,7 +134,7 @@ describe("renderReviewBody", () => {
       - **Already reported earlier:** 2
       - **Files in this PR (2):**
         - \`src/retry.ts\`
-        - \`.env\` (not sent to the model, it may hold secrets)
+        - \`config.txt\` (not sent to the model, it may hold secrets)
 
       </details>
 
@@ -147,9 +151,9 @@ describe("renderReviewBody", () => {
 
   it("stays under GitHub's body limit with many findings and files", () => {
     const overLimit = Array.from({ length: 80 }, () => ({ ...FINDING, body: "y".repeat(2000) }));
-    const changedPaths = Array.from({ length: 3000 }, (_, index) => `src/file-${String(index)}.ts`);
+    const files = Array.from({ length: 3000 }, (_, index) => changedFile(`src/file-${String(index)}.ts`));
 
-    const body = renderReviewBody({ ...SUMMARY, overLimit, changedPaths });
+    const body = renderReviewBody({ ...SUMMARY, overLimit, files });
 
     expect(body.length).toBeLessThan(65_536);
     expect(body).toContain("and 2900 more");

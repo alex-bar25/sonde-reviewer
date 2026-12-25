@@ -1,6 +1,6 @@
 import picomatch from "picomatch";
 import type { DiffFile } from "../../core/types.js";
-import { isSecretFile } from "../secret-files.js";
+import { comesFromSecretFile } from "../secret-files.js";
 
 const AGENT_ROLES = ["frontend", "backend", "security"] as const;
 export type AgentRole = (typeof AGENT_ROLES)[number];
@@ -63,7 +63,7 @@ export function selectReviewableFiles(files: readonly DiffFile[], rules?: Routin
   const ignorePatterns = [...DEFAULT_IGNORE_PATTERNS, ...(rules?.ignore ?? [])];
   const isIgnored = compileMatcher(ignorePatterns);
   return files.filter(
-    (file) => file.status !== "deleted" && file.hunks.length > 0 && !isSecretFile(file.path) && !isIgnored(file.path),
+    (file) => file.status !== "deleted" && file.hunks.length > 0 && !comesFromSecretFile(file) && !isIgnored(file.path),
   );
 }
 

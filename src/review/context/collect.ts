@@ -1,7 +1,7 @@
 import { execa } from "execa";
 import { collectDiffRightLines } from "../../core/diff.js";
 import type { CodeSnippet, DiffFile } from "../../core/types.js";
-import { isSecretFile } from "../secret-files.js";
+import { comesFromSecretFile, isSecretFile } from "../secret-files.js";
 import { findCalledNames, selectCalleeSnippets, type CalledName } from "./callees.js";
 import { selectCallerSnippets } from "./callers.js";
 import { findChangedDefinitions, type ChangedSymbol } from "./changed-symbols.js";
@@ -115,7 +115,7 @@ async function collectMergedSampleSnippets(
 export async function collectCodebaseContext(input: CodebaseContextInput): Promise<CodebaseContextOutcome> {
   const { cwd, files, signal } = input;
   const changedFiles = files.filter(
-    (file) => file.status !== "deleted" && file.hunks.length > 0 && !isSecretFile(file.path),
+    (file) => file.status !== "deleted" && file.hunks.length > 0 && !comesFromSecretFile(file),
   );
   if (changedFiles.length === 0) {
     return { snippets: [], notes: [] };

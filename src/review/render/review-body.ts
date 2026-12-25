@@ -1,5 +1,5 @@
-import type { ReviewedFinding, TokenUsage } from "../../core/types.js";
-import { isSecretFile } from "../secret-files.js";
+import type { DiffFile, ReviewedFinding, TokenUsage } from "../../core/types.js";
+import { comesFromSecretFile } from "../secret-files.js";
 import type { StaticToolReport } from "../security/exec.js";
 import { buildAgentPrompt } from "./agent-prompt.js";
 import { describeLines, renderBadges } from "./labels.js";
@@ -8,7 +8,7 @@ import { REVIEW_MARKER } from "./markers.js";
 
 export interface ReviewSummary {
   readonly headSha: string;
-  readonly changedPaths: readonly string[];
+  readonly files: readonly DiffFile[];
   readonly findings: readonly ReviewedFinding[];
   readonly overLimit: readonly ReviewedFinding[];
   readonly repeatedCount: number;
@@ -19,7 +19,7 @@ export interface ReviewSummary {
 }
 
 const MAX_REVIEW_LENGTH = 60_000;
-const MAX_LISTED_PATHS = 100;
+const MAX_LISTED_FILES = 100;
 
 const TOOL_STATUS = { ok: "ran", unavailable: "not installed", error: "failed, see the Action log" } as const;
 
@@ -28,9 +28,9 @@ const SCAN_FAILED_NOTICE = alertBox(
   "**Review stopped.** The secret scan did not finish, so no code was sent to the model. See the Action log for the cause.",
 );
 
-function renderPath(path: string): string {
-  const note = isSecretFile(path) ? " (not sent to the model, it may hold secrets)" : "";
-  return `\`${path.replace(/[`\r\n]/g, "")}\`${note}`;
+function renderFile(file: DiffFile): string {
+  const note = comesFromSecretFile(file) ? " (not sent to the model, it may hold secrets)" : "";
+  return `\`${file.path.replace(/[`\r\n]/g, "")}\`${note}`;
 }
 
 function renderFailedAgents(roles: readonly string[]): string {
@@ -50,16 +50,16 @@ function renderOverLimit(findings: readonly ReviewedFinding[]): string {
 }
 
 function renderReviewInfo(summary: ReviewSummary): string {
-  const paths = summary.changedPaths.slice(0, MAX_LISTED_PATHS);
-  const hiddenPaths = summary.changedPaths.length - paths.length;
+  const files = summary.files.slice(0, MAX_LISTED_FILES);
+  const hiddenFiles = summary.files.length - files.length;
   const facts = [
     `- **Commit:** ${summary.headSha.slice(0, 7)}`,
     ...summary.staticToolReports.map((report) => `- **${report.tool}:** ${TOOL_STATUS[report.status]}`),
     `- **Tokens:** ${String(summary.usage.inputTokens)} in, ${String(summary.usage.outputTokens)} out`,
     ...(summary.repeatedCount > 0 ? [`- **Already reported earlier:** ${String(summary.repeatedCount)}`] : []),
-    `- **Files in this PR (${String(summary.changedPaths.length)}):**`,
-    ...paths.map((path) => `  - ${renderPath(path)}`),
-    ...(hiddenPaths > 0 ? [`  - and ${String(hiddenPaths)} more`] : []),
+    `- **Files in this PR (${String(summary.files.length)}):**`,
+    ...files.map((file) => `  - ${renderFile(file)}`),
+    ...(hiddenFiles > 0 ? [`  - and ${String(hiddenFiles)} more`] : []),
   ];
   return `---\n\n${collapsible("ℹ️ Review info", facts.join("\n"))}`;
 }
