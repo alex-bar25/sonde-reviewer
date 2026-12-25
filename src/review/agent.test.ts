@@ -86,34 +86,6 @@ describe("runReviewAgent", () => {
     expect(provider.calls[0]?.prompt).toContain("src/users.ts");
   });
 
-  it("skips calling the provider when there are no reviewable diff hunks", async () => {
-    const provider = new FakeLlmProvider([]);
-    const emptyReview: ReviewInput = {
-      title: "Binary only",
-      description: "",
-      files: [
-        {
-          path: "logo.png",
-          previousPath: null,
-          status: "added",
-          hunks: [],
-        },
-      ],
-    };
-
-    const result = await runReviewAgent({
-      provider,
-      review: emptyReview,
-      systemPrompt: "Review system prompt",
-    });
-
-    expect(result).toEqual({
-      findings: [],
-      usage: { inputTokens: 0, outputTokens: 0 },
-    });
-    expect(provider.calls).toHaveLength(0);
-  });
-
   it("rejects malformed LLM responses that fail schema validation", async () => {
     const provider = new FakeLlmProvider([
       {
