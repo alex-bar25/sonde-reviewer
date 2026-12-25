@@ -90,12 +90,16 @@ export const LANGUAGE_PATTERNS: Readonly<Record<GrammarName, LanguagePatterns>> 
     definitions: `
 (function_declaration name: (identifier) @name) @definition
 (method_declaration name: (field_identifier) @name) @definition
-(type_declaration (type_spec name: (type_identifier) @name)) @definition
+(type_spec name: (type_identifier) @name) @definition
 `,
     references: `
 (call_expression function: (identifier) @call)
 (call_expression function: (selector_expression field: (field_identifier) @member))
-(composite_literal type: (type_identifier) @new)
+(composite_literal type: [
+  (type_identifier) @new
+  (qualified_type name: (type_identifier) @new)
+  (generic_type type: [(type_identifier) @new (qualified_type name: (type_identifier) @new)])
+])
 `,
     testCases: `((function_declaration name: (identifier) @runner) @testCase (#match? @runner "^Test"))`,
   },
@@ -111,7 +115,11 @@ export const LANGUAGE_PATTERNS: Readonly<Record<GrammarName, LanguagePatterns>> 
     references: `
 (method_invocation !object name: (identifier) @call)
 (method_invocation object: (_) name: (identifier) @member)
-(object_creation_expression type: (type_identifier) @new)
+(object_creation_expression type: [
+  (type_identifier) @new
+  (scoped_type_identifier (type_identifier) @new .)
+  (generic_type [(type_identifier) @new (scoped_type_identifier (type_identifier) @new .)])
+])
 `,
     testCases: `
 ((method_declaration (modifiers [
@@ -124,16 +132,19 @@ export const LANGUAGE_PATTERNS: Readonly<Record<GrammarName, LanguagePatterns>> 
     definitions: `
 ((method name: (_) @name) @definition (#not-eq? @name "initialize"))
 (singleton_method name: (_) @name) @definition
-(class name: (constant) @name) @definition
-(class name: (constant) @name
+(class name: [(constant) @name (scope_resolution name: (constant) @name)]) @definition
+(class name: [(constant) @name (scope_resolution name: (constant) @name)]
   body: (body_statement (method name: (identifier) @constructor) @definition)
   (#eq? @constructor "initialize"))
-(module name: (constant) @name) @definition
+(module name: [(constant) @name (scope_resolution name: (constant) @name)]) @definition
 `,
     references: `
 (call !receiver method: (identifier) @call)
 (call receiver: (_) method: (identifier) @member)
-((call receiver: (constant) @new method: (identifier) @constructor) (#eq? @constructor "new"))
+((call
+  receiver: [(constant) @new (scope_resolution name: (constant) @new)]
+  method: (identifier) @constructor)
+  (#eq? @constructor "new"))
 `,
     testCases: `
 ((call !receiver method: (identifier) @runner block: (_)) @testCase (#match? @runner "^(it|specify|test)$"))
@@ -158,7 +169,16 @@ export const LANGUAGE_PATTERNS: Readonly<Record<GrammarName, LanguagePatterns>> 
   path: [(identifier) @new (scoped_identifier name: (identifier) @new) (generic_type type: (type_identifier) @new)]
   name: (identifier) @constructor)
   (#eq? @constructor "new"))
-(struct_expression name: (type_identifier) @new)
+(generic_function function: [
+  (identifier) @call
+  (field_expression field: (field_identifier) @member)
+  (scoped_identifier name: (identifier) @member)
+])
+(struct_expression name: [
+  (type_identifier) @new
+  (scoped_type_identifier name: (type_identifier) @new)
+  (generic_type_with_turbofish type: (type_identifier) @new)
+])
 `,
     testCases: `
 ((attribute_item (attribute [(identifier) (scoped_identifier)] @runner))
@@ -176,13 +196,15 @@ export const LANGUAGE_PATTERNS: Readonly<Record<GrammarName, LanguagePatterns>> 
   (#eq? @constructor "__construct"))
 (interface_declaration name: (name) @name) @definition
 (trait_declaration name: (name) @name) @definition
+(enum_declaration name: (name) @name) @definition
 `,
     references: `
 (function_call_expression function: (name) @call)
 (function_call_expression function: (qualified_name (name) @call))
 (member_call_expression name: (name) @member)
+(nullsafe_member_call_expression name: (name) @member)
 (scoped_call_expression name: (name) @member)
-(object_creation_expression (name) @new)
+(object_creation_expression [(name) @new (qualified_name (name) @new)])
 `,
     testCases: `((method_declaration name: (name) @runner) @testCase (#match? @runner "^test"))`,
   },
@@ -198,9 +220,13 @@ export const LANGUAGE_PATTERNS: Readonly<Record<GrammarName, LanguagePatterns>> 
 (enum_declaration name: (identifier) @name) @definition
 `,
     references: `
-(invocation_expression function: (identifier) @call)
-(invocation_expression function: (member_access_expression name: (identifier) @member))
-(object_creation_expression type: (identifier) @new)
+(invocation_expression function: [(identifier) @call (generic_name (identifier) @call)])
+(invocation_expression function: [
+  (member_access_expression name: [(identifier) @member (generic_name (identifier) @member)])
+  (conditional_access_expression
+    (member_binding_expression name: [(identifier) @member (generic_name (identifier) @member)]))
+])
+(object_creation_expression type: [(identifier) @new (generic_name (identifier) @new)])
 `,
     testCases: `
 ((method_declaration (attribute_list (attribute name: (identifier) @runner))) @testCase

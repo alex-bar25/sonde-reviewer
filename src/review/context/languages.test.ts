@@ -186,6 +186,100 @@ const CONSTRUCTOR_CASES: readonly ConstructorCase[] = [
   },
 ];
 
+interface CallFormCase {
+  readonly file: string;
+  readonly source: readonly string[];
+  readonly references: readonly string[];
+}
+
+const CALL_FORM_CASES: readonly CallFormCase[] = [
+  {
+    file: "forms.java",
+    source: [
+      "class A { void run() {",
+      "  new Foo<>();",
+      "  new Foo<String>();",
+      "  new Outer.Inner();",
+      "  new Outer.Inner<String>();",
+      "} }",
+    ],
+    references: ["new Foo:2", "new Foo:3", "new Inner:4", "new Inner:5"],
+  },
+  {
+    file: "forms.cs",
+    source: [
+      "class A { void Run() {",
+      "  repo.Load<User>();",
+      "  Foo<int>();",
+      "  a?.Save();",
+      "  a?.Load<int>();",
+      "  new Foo<User>();",
+      "  var name = a?.Name;",
+      "} }",
+    ],
+    references: ["call Foo:3", "member Load:2", "member Load:5", "member Save:4", "new Foo:6"],
+  },
+  {
+    file: "forms.php",
+    source: ["<?php", "$a?->foo();", "new \\App\\Bar();"],
+    references: ["member foo:2", "new Bar:3"],
+  },
+  {
+    file: "forms.rb",
+    source: ["Foo::Bar.new(1)", "total = 1", "total"],
+    references: ["member new:1", "new Bar:1"],
+  },
+  {
+    file: "forms.rs",
+    source: [
+      "fn run() {",
+      "  foo::<T>();",
+      "  x.go::<T>();",
+      "  jobs::start::<T>();",
+      "  let a = m::S { };",
+      "  let b = S::<u8> { };",
+      "}",
+    ],
+    references: ["call foo:2", "member go:3", "member start:4", "new S:5", "new S:6"],
+  },
+  {
+    file: "forms.go",
+    source: [
+      "package forms",
+      "func run() {",
+      "\ta := &pkg.Config{}",
+      "\tb := List[int]{}",
+      "\tc := pkg.List[int]{}",
+      "}",
+    ],
+    references: ["new Config:3", "new List:4", "new List:5"],
+  },
+];
+
+interface DefinitionFormCase {
+  readonly file: string;
+  readonly source: readonly string[];
+  readonly definitions: readonly string[];
+}
+
+const DEFINITION_FORM_CASES: readonly DefinitionFormCase[] = [
+  {
+    file: "Suit.php",
+    source: ["<?php", "enum Suit: string {", "  case Hearts = 'h';", "}"],
+    definitions: ["Suit:2-4"],
+  },
+  {
+    file: "report.rb",
+    source: ["module Admin::Jobs", "  class Admin::Report", "    def initialize(rows)", "    end", "  end", "end"],
+    definitions: ["Jobs:1-6", "Report:2-5", "Report:3-4"],
+  },
+  {
+    file: "types.go",
+    source: ["package types", "type (", "\tA struct {", "\t\tsize int", "\t}", "\tB struct{}", ")"],
+    definitions: ["A:3-5", "B:6-6"],
+  },
+];
+
 function describeDefinition({ name, startLine, endLine }: SymbolDefinition): string {
   return `${name}:${String(startLine)}-${String(endLine)}`;
 }
@@ -213,6 +307,20 @@ describe("language support", () => {
 
     expect(definitions.map(describeDefinition)).toEqual(example.definitions);
     expect(references.map(describeReference).toSorted()).toEqual(example.references);
+  });
+
+  it.each(CALL_FORM_CASES)("extracts generic, qualified, and null-safe calls from $file", async (example) => {
+    const extract = await loadSymbolExtractor([example.file]);
+    const references = extract(example.file, example.source.join("\n"))?.references ?? [];
+
+    expect(references.map(describeReference).toSorted()).toEqual(example.references);
+  });
+
+  it.each(DEFINITION_FORM_CASES)("extracts each type in $file with its own lines", async (example) => {
+    const extract = await loadSymbolExtractor([example.file]);
+    const definitions = extract(example.file, example.source.join("\n"))?.definitions ?? [];
+
+    expect(definitions.map(describeDefinition)).toEqual(example.definitions);
   });
 
   it("reads only the languages it was loaded for", async () => {
