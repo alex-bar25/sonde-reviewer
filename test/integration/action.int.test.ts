@@ -233,6 +233,21 @@ describe("runAction", () => {
     await writeWorkFile(gitleaks, workingScript);
   });
 
+  it("keeps text from the PR from starting a line in the log, where GitHub would run it as a command", async () => {
+    const semgrep = path.join(workDir, "bin/semgrep");
+    const workingScript = await readFile(semgrep, "utf8");
+    await writeFakeTool("bin/semgrep", "printf 'bad file a\\n::add-mask::evil-1\\r::add-mask::evil-2.ts' >&2; exit 2");
+    const output = vi.spyOn(process.stdout, "write").mockReturnValue(true);
+
+    await runAction();
+
+    const logged = output.mock.calls.map(([chunk]) => String(chunk)).join("");
+    output.mockRestore();
+    await writeWorkFile("bin/semgrep", workingScript);
+    expect(logged).toContain("bad file a ::add-mask::evil-1 ::add-mask::evil-2.ts");
+    expect(logged).not.toMatch(/[\r\n]::add-mask::evil/);
+  });
+
   it("scans for secrets with the gitleaks rules from the base commit", async () => {
     await runAction();
 

@@ -55,7 +55,7 @@ async function buildReviewInput(
   core.info(`Using ${String(reviewExamples.length)} past maintainer review comment(s) as examples.`);
   for (const note of [historyNote, ...codebase.notes]) {
     if (note !== undefined) {
-      core.info(`Codebase context: ${note}`);
+      logOnOneLine(`Codebase context: ${note}`);
     }
   }
   core.info(`Found ${String(codebase.snippets.length)} codebase snippet(s) outside the diff.`);
@@ -80,6 +80,10 @@ async function fetchGitleaksRules(
   return { config: contentOf(".gitleaks.toml"), ignore: contentOf(".gitleaksignore") };
 }
 
+function logOnOneLine(message: string): void {
+  core.info(message.replace(/[\r\n]+/g, " "));
+}
+
 function logReviewProblems(result: ReviewPipelineOutput): void {
   for (const report of result.staticToolReports) {
     if (report.status === "ok" || report.note === undefined) {
@@ -89,7 +93,7 @@ function logReviewProblems(result: ReviewPipelineOutput): void {
     if (report.tool === "gitleaks") {
       core.error(message);
     } else {
-      core.info(message);
+      logOnOneLine(message);
     }
   }
   for (const failure of result.agentFailures) {
