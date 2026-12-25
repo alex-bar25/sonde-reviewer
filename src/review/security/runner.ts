@@ -35,13 +35,8 @@ export const EMPTY_STATIC_SECURITY_OUTPUT: StaticSecurityOutput = {
   detectedSecrets: [],
 };
 
-function toToolReport(outcome: StaticToolOutcome<unknown>, findingCount: number): StaticToolReport {
-  return {
-    tool: outcome.tool,
-    status: outcome.status,
-    findingCount,
-    note: outcome.note,
-  };
+function toToolReport({ tool, status, note }: StaticToolOutcome<unknown>): StaticToolReport {
+  return { tool, status, note };
 }
 
 export async function runStaticSecurityTools(input: StaticSecurityInput): Promise<StaticSecurityOutput> {
@@ -77,7 +72,7 @@ export async function runStaticSecurityTools(input: StaticSecurityInput): Promis
   return {
     semgrepFindings,
     gitleaksFindings,
-    toolReports: [toToolReport(semgrep, semgrepFindings.length), toToolReport(gitleaks, gitleaksFindings.length)],
+    toolReports: [toToolReport(semgrep), toToolReport(gitleaks)],
     detectedSecrets: gitleaks.value.detectedSecrets,
   };
 }

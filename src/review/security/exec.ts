@@ -41,7 +41,6 @@ export interface StaticFinding {
 export interface StaticToolReport {
   readonly tool: StaticToolName;
   readonly status: StaticToolStatus;
-  readonly findingCount: number;
   readonly note?: string | undefined;
 }
 

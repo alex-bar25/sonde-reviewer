@@ -9,7 +9,7 @@ export interface CommentAnchor {
   readonly start_side?: "RIGHT";
 }
 
-export interface AnchoredFinding<T> {
+interface AnchoredFinding<T> {
   readonly anchor: CommentAnchor;
   readonly finding: T;
 }

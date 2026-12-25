@@ -77,7 +77,7 @@ const ownReviewsResponseSchema = z.object({
   }),
 });
 
-export interface OwnReviewThread {
+interface OwnReviewThread {
   readonly path: string;
   readonly startLine: number | null;
   readonly line: number | null;

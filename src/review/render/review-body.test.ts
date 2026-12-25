@@ -27,8 +27,8 @@ const SUMMARY: ReviewSummary = {
   repeatedCount: 0,
   failedAgents: [],
   staticToolReports: [
-    { tool: "semgrep", status: "unavailable", findingCount: 0 },
-    { tool: "gitleaks", status: "ok", findingCount: 0 },
+    { tool: "semgrep", status: "unavailable" },
+    { tool: "gitleaks", status: "ok" },
   ],
   secretScanFailed: false,
   usage: { inputTokens: 1200, outputTokens: 300 },
